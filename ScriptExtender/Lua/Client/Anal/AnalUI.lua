@@ -11,8 +11,8 @@ function Anal3Tab(p)
     p:AddSeparatorText('Basic controls over atmosphere and lighting')
 
     local CHILD_WIN_SIZE = {554, 200}
-    local winLtnFav
-    local winAtmFav
+    -- local winLtnFav
+    -- local winAtmFav
     _GLL.FilteredLTNOptions = _GLL.LtnComboOptions
     _GLL.FilteredATMOptions = _GLL.AtmComboOptions
 
@@ -145,8 +145,11 @@ function Anal3Tab(p)
     E.colFav = p:AddCollapsingHeader('Favorites')
         UI:Config(E.colFav, { IDContext = 'iaeuhkbnkwbriyuwg34iy' })
 
+    --- TBD: Add to E
     winLtnFav = E.colFav:AddChildWindow('')
+    winLtnFav:SetColor('ChildBg', Style.Colors.childBg)
     winLtnFav.Size = CHILD_WIN_SIZE
+    -- winLtnFav.ChildAlwaysAutoResize = true
 
 
 
@@ -359,8 +362,9 @@ function Anal3Tab(p)
         UI:Config(E.colFavAtm, {})
 
 
-
+    --- TBD: Add to E
     winAtmFav = E.colFavAtm:AddChildWindow('')
+    winAtmFav:SetColor('ChildBg', Style.Colors.childBg)
     winAtmFav.Size = CHILD_WIN_SIZE
 
 
@@ -468,34 +472,40 @@ function AnalParamsTab(p)
 
 
     p:AddDummy(0, 20)
-    p:AddSeparatorText('Parameters')
+    p:AddSeparatorText('Lighting parameters')
 
 
     -- p:AddImage('a272351b-591f-35fc-39aa-b9aa76de85ee', {2048, 2048})
+
 
     local collapseLighting = p:AddCollapsingHeader('Lighting')
     collapseLighting.DefaultOpen = false
 
 
-    p:AddDummy(0, 50)
-    p:AddSeparator()
-
-    local collapseAtmosphere = p:AddCollapsingHeader('Atmosphere')
-    collapseAtmosphere.DefaultOpen = false
-
-
-    Anl.CurrentLighting   = UI:SelectedOpt(E.comboLighting)
-    Anl.CurrentAtmosphere = UI:SelectedOpt(E.comboAtmosphere)
-
-    Anl.CreateParameterControls(Ltn, collapseLighting)
-    Anl.CreateParameterControls(Atm, collapseAtmosphere)
+    E.inputSearchAnl = collapseLighting:AddInputText('')
+        UI:Config(E.inputSearchAnl, {
+            Hint = 'Search parameters',
+            OnChange = function(e)
+                Anl.FilterParameters(e.Text, 'Lighting')
+            end
+        })
 
 
 
+    E.btnClearLtnP = collapseLighting:AddButton('Clear')
+        UI:Config(E.btnClearLtnP, {
+            SameLine = true,
+            OnClick = function()
+                E.inputSearchAnl.Text = ''
+                Anl.FilterParameters('', 'Lighting')
+            end
+        })
 
 
-    p:AddDummy(0, 50)
-    p:AddSeparatorText('Preset manager')
+    ---TBD: Add to E
+    cWLtn = collapseLighting:AddChildWindow('cWLtn')
+    cWLtn:SetColor('ChildBg', Style.Colors.childBg)
+    cWLtn.Size = {800, 500}
 
 
     E.inputPresetNameLighting = p:AddInputText('')
@@ -504,8 +514,7 @@ function AnalParamsTab(p)
         })
 
 
-
-    E.btnSavePresetLighting = p:AddButton('Save lighting')
+    E.btnSavePresetLighting = p:AddButton('Save')
         UI:Config(E.btnSavePresetLighting, {
             SameLine  = true,
             OnClick   = function(e)
@@ -528,10 +537,8 @@ function AnalParamsTab(p)
 
 
 
-    E.colPresetsLighting = p:AddTree('Lighting presets')
+    E.colPresetsLighting = p:AddTree('Saved presets')
         UI:Config(E.colPresetsLighting, {})
-
-
 
     winLightingPresets = E.colPresetsLighting:AddChildWindow('')
     winLightingPresets.Size = CHILD_WIN_SIZE
@@ -549,6 +556,44 @@ function AnalParamsTab(p)
 
 
 
+    p:AddDummy(0, 50)
+
+    p:AddSeparatorText('Atmosphere parameters')
+
+
+    local collapseAtmosphere = p:AddCollapsingHeader('Atmosphere')
+    collapseAtmosphere.DefaultOpen = false
+
+
+    E.inputSearchAtm = collapseAtmosphere:AddInputText('')
+        UI:Config(E.inputSearchAtm, {
+            Hint = 'Search parameters',
+            OnChange = function(e)
+                Anl.FilterParameters(e.Text, 'Atmosphere')
+            end
+        })
+
+
+
+    E.btnClearAtmP = collapseAtmosphere:AddButton('Clear##2')
+        UI:Config(E.btnClearAtmP, {
+            SameLine = true,
+            OnClick = function()
+                E.inputSearchAtm.Text = ''
+                Anl.FilterParameters('', 'Atmosphere')
+            end
+        })
+
+
+    --- TBD: Add to E
+    cWAtm = collapseAtmosphere:AddChildWindow('cWAtm')
+    cWAtm:SetColor('ChildBg', Style.Colors.childBg)
+    cWAtm.Size = {800, 500}
+
+
+
+
+
     E.inputPresetNameAtmosphere = p:AddInputText('')
         UI:Config(E.inputPresetNameAtmosphere, {
             Text = ''
@@ -556,7 +601,7 @@ function AnalParamsTab(p)
 
 
 
-    E.btnSavePresetAtmosphere = p:AddButton('Save atmosphere')
+    E.btnSavePresetAtmosphere = p:AddButton('Save')
         UI:Config(E.btnSavePresetAtmosphere, {
             SameLine  = true,
             OnClick   = function(e)
@@ -580,9 +625,8 @@ function AnalParamsTab(p)
 
 
 
-    E.colPresetsAtmosphere = p:AddTree('Atmosphere Presets')
+    E.colPresetsAtmosphere = p:AddTree('Saved presets')
         UI:Config(E.colPresetsAtmosphere, {})
-
 
     winAtmospherePresets = E.colPresetsAtmosphere:AddChildWindow('')
     winAtmospherePresets.Size = CHILD_WIN_SIZE
@@ -597,5 +641,19 @@ function AnalParamsTab(p)
     else
         AtmospherePresets = {}
     end
+
+
+    Anl.CurrentLighting   = UI:SelectedOpt(E.comboLighting)
+    Anl.CurrentAtmosphere = UI:SelectedOpt(E.comboAtmosphere)
+
+    Anl.CreateParameterControls(Ltn, cWLtn)
+    Anl.CreateParameterControls(Atm, cWAtm)
+
+
+    -- p:AddDummy(0, 50)
+    -- p:AddSeparatorText('Preset manager')
+
+
+
 
 end

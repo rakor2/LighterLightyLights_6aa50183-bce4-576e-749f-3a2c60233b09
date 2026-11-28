@@ -2,6 +2,7 @@
 -- Ext.Require('Client/Main/BoneTest.lua')
 
 RequireFiles('Client/Main/', {
+	'Translation',
 	'ListenersClient',
 	'MainHandlersClient',
 	'MainUI',

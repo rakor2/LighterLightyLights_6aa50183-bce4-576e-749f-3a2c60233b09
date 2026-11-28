@@ -59,6 +59,8 @@ CategoryOrder = {
 
     'Tail',
 
+    'Genitals',
+
     'WingScapula',
     'WingShoulders',
     'WingElbows',
@@ -2142,29 +2144,61 @@ HorseBones = {
 }
 
 
-AllBones = {
-    BonesBody          = BodyBones,
-    BonesFacial        = FacialBones,
-    BonesTail          = TailBones,
-    BonesWings         = WingsBones,
-    BonesGen           = GenBones,
-    BonesTentacles     = TentaclesBones,
-    BonesDGBFacial     = DGBFacialBones,
-    BonesCatWings      = CatWingsBones,
-    BonesSnake         = SnakeBones,
-    BonesSnakeFacial   = SnakeFacialBones,
-    BonesBear          = BearBones,
-    BonesBearFacial    = BearFacialBones,
-    BonesDragon        = DragonBones,
-    BonesRabbit        = RabbitBones,
-    BonesSpider        = SpiderBones,
-    BonesDisplacer     = DisplacerBones,
-    BonesDisplacerTent = DisplacerTentBones,
-    BonesShadow        = ShadowBones,
-    BonesHair          = HairBones,
-    BonesSpect         = SpectBones,
-    -- BonesHorse         = HorseBones,
-}
+
+if Settings.allBones then
+    AllBones = {
+        BonesBody          = BodyBones,
+        BonesFacial        = FacialBones,
+        BonesTail          = TailBones,
+        BonesWings         = WingsBones,
+        BonesGen           = GenBones,
+        BonesTentacles     = TentaclesBones,
+        BonesDGBFacial     = DGBFacialBones,
+        BonesCatWings      = CatWingsBones,
+        BonesSnake         = SnakeBones,
+        BonesSnakeFacial   = SnakeFacialBones,
+        -- BonesBear          = BearBones,
+        -- BonesBearFacial    = BearFacialBones,
+        BonesDragon        = DragonBones,
+        BonesRabbit        = RabbitBones,
+        -- BonesSpider        = SpiderBones,
+        -- BonesDisplacer     = DisplacerBones,
+        -- BonesDisplacerTent = DisplacerTentBones,
+        BonesShadow        = ShadowBones,
+        BonesHair          = HairBones,
+        BonesSpect         = SpectBones,
+        BonesHorse         = HorseBones,
+    }
+    else
+
+    AllBones = {
+        BonesBody          = BodyBones,
+        BonesFacial        = FacialBones,
+        BonesTail          = TailBones,
+        BonesWings         = WingsBones,
+        BonesGen           = GenBones,
+        BonesTentacles     = TentaclesBones,
+        BonesDGBFacial     = DGBFacialBones,
+        BonesCatWings      = CatWingsBones,
+        BonesSnake         = SnakeBones,
+        BonesSnakeFacial   = SnakeFacialBones,
+        -- BonesBear          = BearBones,
+        -- BonesBearFacial    = BearFacialBones,
+        BonesDragon        = DragonBones,
+        -- BonesRabbit        = RabbitBones,
+        -- BonesSpider        = SpiderBones,
+        -- BonesDisplacer     = DisplacerBones,
+        -- BonesDisplacerTent = DisplacerTentBones,
+        -- BonesShadow        = ShadowBones,
+        -- BonesHair          = HairBones,
+        -- BonesSpect         = SpectBones,
+        -- BonesHorse         = HorseBones,
+    }
+end
+
+
+
+
 
 AllBonesArray = {}
 

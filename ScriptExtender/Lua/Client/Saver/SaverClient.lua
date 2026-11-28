@@ -75,12 +75,12 @@ function Saver2Tab(p)
 
                     lightType = EnumLighType[Params and Params.LightType] or 'Point'
 
-                    OnTicks(0, function()
+                    OnTicks(10, function()
                         -- DPrint('20')
                         CreateLight(rtUuid)
 
-                        -- OnTicks(40 + Settings.lightCreateDelay, function()
-                        Ext.Timer.WaitFor(100 + Settings.lightCreateDelay, function()
+                        OnTicks(24 + Settings.lightCreateDelay, function()
+                        -- Ext.Timer.WaitFor(100 + Settings.lightCreateDelay, function()
                             -- DPrint('40')
 
                             local newUuid = _GLL.selectedUuid

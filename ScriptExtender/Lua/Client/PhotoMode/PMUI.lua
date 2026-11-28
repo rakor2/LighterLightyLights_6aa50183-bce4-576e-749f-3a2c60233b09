@@ -630,6 +630,8 @@ function BetterPMDummy(p)
 
 
     saveLoadWindow = E.saveLoadCollapse:AddChildWindow('')
+    saveLoadWindow:SetColor('ChildBg', Style.Colors.childBg)
+
     saveLoadWindow.AlwaysAutoResize = false
     saveLoadWindow.Size = {0, 150}
 
@@ -956,7 +958,7 @@ function BetterPMCam(p)
         UI:Config(E.btnSavePos, {
             OnClick = CreateSelectableForSavedCameraPos
         })
-
+    E.windowLoadPos = p:AddChildWindow('Load')
 
     E.windowLoadPos = p:AddChildWindow('Load')
     E.windowLoadPos.Size = {0, 100}

@@ -146,6 +146,7 @@ end)
 Ch.DuplicateLight:SetRequestHandler(function()
     if not _GLL.selectedUuid then return end
     local Prev = _GLL.LightParametersServer[_GLL.selectedUuid]
+
     if Prev then
         local x, y, z = table.unpack(Prev.Translate)
         local HumanRotation = Prev.HumanRotation
@@ -169,9 +170,12 @@ function CreateMarker(single)
         local x,y,z = table.unpack(_GLL.LightParametersServer[_GLL.selectedUuid].Translate)
         local rx,ry,rz = table.unpack(_GLL.LightParametersServer[_GLL.selectedUuid].HumanRotation)
         local uuid = lightMarkerGUID
+
         _GLL.markerUuid = Osi.CreateAt(uuid, x, y, z, 0, 0, '')
         Osi.ToTransform(_GLL.markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
+
         Data = _GLL.markerUuid
+
         Ch.MarkerHandler:Broadcast(Data)
         return _GLL.markerUuid
     else
@@ -186,8 +190,8 @@ function CreateMarker(single)
                 local uuid = lightMarker2GUID
                 local markerUuid = Osi.CreateAt(uuid, x, y, z, 0, 0, '')
 
-
                 Osi.ToTransform(markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
+
                 _GLL.CreatedAllMarkers[lightUuid] = markerUuid
             end
         else
@@ -368,7 +372,7 @@ end)
 
 
 
-function getSourcePosition()
+function GetSourcePosition()
     DPrint('Fallback')
     local SourceTranslate
     local userId = _C().ServerCharacter.UserID
@@ -385,7 +389,7 @@ end
 function BroadcastEntityTransformsAndOrbit(Transforms, Orbit, lightUuid)
     if not Orbit then
         local uuid = lightUuid or _GLL.selectedUuid
-        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or getSourcePosition()) --- idk, fix later when buuged???????
+        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition()) --- idk, fix later when buuged???????
         local angle, radius, height = GetOrbitParameters(uuid, centerX, centerY, centerZ)
         Orbit = {angle, radius, height, uuid}
     end
@@ -665,10 +669,10 @@ Ch.EntityRotation:SetHandler(function (Data)
         Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
 
         rotationQuat = entity.Transform.Transform.RotationQuat
-        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or getSourcePosition())
+        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
         UpdateOrbitOffsets(uuid, centerX, centerY, centerZ)
     else
-        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or getSourcePosition())
+        local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
         local resetPitch, resetYaw = GetBaseAngles(uuid, centerX, centerY, centerZ, HEIGHT_OFFSET)
         Osi.ToTransform(uuid, x, y, z, resetPitch, resetYaw, 0)
         rotationQuat = entity.Transform.Transform.RotationQuat
@@ -739,7 +743,7 @@ Ch.EntityRotationOrbit:SetHandler(function (Data)
     elseif Data.axis == 'z' then
         params.radius = change / 100
     else
-        local charX, charY, charZ = table.unpack(_GLL.SourceTranslate or getSourcePosition())
+        local charX, charY, charZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
         Osi.ToTransform(uuid, charX, charY, charZ, curRx, curRy, curRz)
         _GLL.OrbitParams[uuid] = nil
         return
@@ -830,27 +834,3 @@ function LookAtCenter(uuid, centerX, centerY, centerZ, heightOffset, params)
     local roll = 0
     Osi.ToTransform(uuid, x, y, z, pitch, yaw, roll)
 end
-
-
-
-Ch.PlayAnimation:SetHandler(function(Data)
-    Osi.PlayLoopingAnimation(Data, '', '555f55c9-860d-4e5d-85ac-ceae8b1dde6e', '', '','','', '')
-end)
-
-
-
-Ch.GetDaggers:SetHandler(function(Data)
-    local character = _C().Uuid.EntityUuid
-    Osi.TemplateAddTo('bfadc906-02cd-442f-beff-04d5a40543fe', character, 1)
-    Osi.TemplateAddTo('bfadc906-02cd-442f-beff-04d5a40543fe', character, 1)
-end)
-
-
-
-Ch.RemoveSurface:SetHandler(function()
-    for k, v in pairs(Ext.Entity.GetAllEntitiesWithComponent('ServerSurface')) do
-        if v.ServerSurface.Surface.Type == 'Blood' then
-            v.ServerSurface.Surface.Meta.LifeTime = 0
-        end
-    end
-end)

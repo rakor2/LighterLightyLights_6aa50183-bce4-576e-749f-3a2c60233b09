@@ -1,20 +1,39 @@
-Changelog.currentVersion = '1.16.0.0'
+Changelog.currentVersion = '1.16.3.0'
 Changelog.ChangelogText = {
     {
-        version = '1.16.0',
+        version = '1.16.3',
+        Text = {
+            [[ UI:]],
+            [[     Fixed Alithea Purple causing an issue]],
+        }
+    },
+    {
+        version = '1.16.2',
         Text = {
             [[ BONE ZONE:]],
-            [[    Added new creatures: Snake, Dragon, Cat with wings, Cat with tentacles, Rabbit, Spider, Shadow, Spectator.
-    KEEP IN MIND, they all share bones between each other. For example to control snake's head, you need to find Head_M in Body.
-    Look at new misc file to see what bones each creature uses. I'll make it better at some point]],
+            [[    Added new creatures: Snake, Cat with wings (uses Dragon bones) (you might need to play an animation first)
+        KEEP IN MIND, they all share bones between each other. For example to control snake's head, you need to find Head_M in Body.
+        I'll make it better at some point.
+        Update Edited AnimationBlueprint for Dani Mode.
+        Update Edited AnimationBlueprint for Dani Mode.]],
             [[    Increased performance for _finally_ noticeable 41x. Everything is faster now monkaSTEER]],
 
             [[ PHOTO MODE]],
             [[    Fixed a thing that would continue working after exiting photo mode and continue stacking on each photo mode enter.
-    Potentially causing performance issue. But computer are fast, so who cares]],
+    Potentially causing performance issue. But computers are fast, so who cares]],
 
-            [[ MAIN:]],
-            [[    Duplicate light keybind creates a new light if no lights created]]
+            [[ LIGHTS:]],
+            [[    Duplicate light keybind creates a new light if no lights were created]],
+            [[    Fixed duplicating lights not duplicating correctly]],
+
+            [[ UI:]],
+            [[    UI reorganization]],
+            [[    Added three new UI layouts: Old-like tabs but improved, Floating tabs (always stay at the top), Side panel tabs]],
+            [[    Fixed an issue with fucked up translations]],
+
+            [[ ANL:]],
+            [[    Added search for parameters]],
+
         }
     },
     {

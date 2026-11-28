@@ -205,6 +205,7 @@ function Settings2Tab(p)
         })
 
 
+
     E.checkBZInfoOpenByDefault = collapseOBDPM:AddCheckbox('Bone Zone info')
         UI:Config(E.checkBZInfoOpenByDefault, {
             Checked = not Settings.openByDefaultBZInfo,
@@ -214,6 +215,65 @@ function Settings2Tab(p)
             end
         })
 
+
+
+    E.checkShowFloats = p:AddCheckbox('Floating tabs [requires savefile reload or reset in the console]')
+        UI:Config(E.checkShowFloats, {
+            Checked = Settings.showFloats,
+            OnChange = function(e)
+                Settings.showFloats = e.Checked
+
+                if e.Checked then
+                    E.checkShowDual.Checked = false
+                    E.checkShowOld.Checked = false
+                    Settings.showDualPane = false
+                    Settings.showOld = false
+                end
+
+                Settings:Save()
+            end,
+            Tooltip = [[        Too lazy to make it update on the fly]]
+        })
+
+
+
+    E.checkShowDual = p:AddCheckbox('Side panel tabs [requires savefile reload or reset in the console]')
+        UI:Config(E.checkShowDual, {
+            Checked = Settings.showDualPane,
+            OnChange = function(e)
+                Settings.showDualPane = e.Checked
+
+                if e.Checked then
+                    E.checkShowFloats.Checked = false
+                    E.checkShowOld.Checked = false
+                    Settings.showFloats = false
+                    Settings.showOld = false
+                end
+
+                Settings:Save()
+            end,
+            Tooltip = [[        Too lazy to make it update on the fly]]
+        })
+
+
+
+    E.checkShowOld = p:AddCheckbox('Old-like tabs [requires savefile reload or reset in the console]')
+        UI:Config(E.checkShowOld, {
+            Checked = Settings.showOld,
+            OnChange = function(e)
+                Settings.showOld = e.Checked
+
+                if e.Checked then
+                    E.checkShowFloats.Checked = false
+                    E.checkShowDual.Checked = false
+                    Settings.showFloats = false
+                    Settings.showDualPane = false
+                end
+
+                Settings:Save()
+            end,
+            Tooltip = [[        Too lazy to make it update on the fly]]
+        })
 
 
 
@@ -262,22 +322,6 @@ function Settings2Tab(p)
             end
         })
 
-
-     E.checkShowFloats = p:AddCheckbox('Show floating tabs (garbage (dont use))')
-            UI:Config(E.checkShowFloats, {
-                Checked = Settings.showFloats,
-                OnChange = function(e)
-                    Settings.showFloats = e.Checked
-                    if e.Checked then
-                        Garbo2Floats()
-                    else
-                        Imgui.ClearChildren(E.mainMenu)
-                    end
-                    Settings:Save()
-                end,
-                Tooltip = [[    I don't know how to make it better rn, I don't like it, cuz it duplicates tabs,
-        but if you do, use it]]
-            })
 
 
     p:AddSeparatorText('Lights')
@@ -462,6 +506,18 @@ I know all workarounds]])
 
 
 
+    E.checkAllBones = p:AddCheckbox([[Enable All available bones, I know what I'm doing
+Needs savefile reload or reset in the console]])
+        UI:Config(E.checkAllBones, {
+            Checked = Settings.allBones,
+            OnChange = function (e)
+                Settings.allBones = e.Checked
+                Settings:Save()
+                ResetBoneZoneTab()
+            end
+        })
+
+
     E.checkTailPhys = p:AddCheckbox('Auto disable tail physics')
         UI:Config(E.checkTailPhys, {
             Checked = Settings.autoDisablePhys,
@@ -548,6 +604,16 @@ I know all workarounds]])
             end
         })
 
+
+
+    E.checkAlwaysOpen = p:AddCheckbox('Always open window')
+        UI:Config(E.checkAlwaysOpen, {
+            Checked = Settings.OPENQUESTIONMARK,
+            OnChange = function (e)
+                Settings.OPENQUESTIONMARK = e.Checked
+                Settings:Save()
+            end
+        })
 
 
     p:AddSeparatorText('Jank')

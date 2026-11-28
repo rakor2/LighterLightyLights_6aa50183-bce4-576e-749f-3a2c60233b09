@@ -1,22 +1,38 @@
 function BoneZoneAgree(p)
     if not Settings.readTheRules then
         DPrint([[User haven't agreed]])
+
         local txtRule = p:AddText([[
 By using this mod to create and share poses, I agree that my all created
 and shared poses must be licensed under CC BY-SA 4.0 and cannot be restricted
 from modification by others.]])
 
         local checkRule = p:AddButton('I agree')
-            UI:Config(checkRule, {
-                OnClick = function(e)
-                    Settings.readTheRules = true
-                    Settings:Save()
-                    p:Destroy()
+        UI:Config(checkRule, {
+            OnClick = function(e)
+                Settings.readTheRules = true
+                Settings:Save()
+
+                Imgui.ClearChildren(p)
+
+                if Settings.showFloats then
+                    AddTabMenuItem(E.menuBoneZone, 'Boner', E.tabItemBZ)
+                    AddTabMenuItem(E.menuBoneZone, 'Pose manager', E.tabItemBZSaved)
+                    AddTabMenuItem(E.menuBoneZone, 'Attachies', E.tabItemBZAtt)
+
+                elseif Settings.showDualPane then
+                    E['itemUser agreement']:Destroy()
+                    AddTreeItem(E.grpJank, 'Boner', E.tabItemBZ)
+                    AddTreeItem(E.grpJank, 'Pose manager', E.tabItemBZSaved)
+                    AddTreeItem(E.grpJank, 'Attachies', E.tabItemBZAtt)
+                else
                     E.tabItemBZ.Visible = true
                     E.tabItemBZSaved.Visible = true
                     E.tabItemBZAtt.Visible = true
                 end
-            })
+
+            end
+        })
     end
 end
 
@@ -515,6 +531,8 @@ function BoneZoneSaved(p)
     E.slFetchInterval = p:AddSliderInt('Update interval', 10, 2, 100, 1)
 
     E.savedPoseParent = p:AddChildWindow('Saved poses')
+    E.savedPoseParent:SetColor('ChildBg', Style.Colors.childBg)
+
     E.savedPoseParent.Size = {-1, 500}
 
 

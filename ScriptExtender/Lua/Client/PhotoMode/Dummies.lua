@@ -26,7 +26,7 @@ function UpdateDummyCombo(e)
             _GLL.gizmo:Select({_GLL.DummyNameMap[dummyId].Dummy.Entity})
         end
 
-        getSourcePositionCl()
+        GetSourcePositionCl()
         UpdateCharacterInfo(selectedCharacter)
         SetVarValuesToSliders()
         LoadAttachState(getSelectedDummy())

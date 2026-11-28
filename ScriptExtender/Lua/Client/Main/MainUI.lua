@@ -52,9 +52,9 @@ IMGUI:AntiStupiditySystem()
 function LLMCM(mt2)
     LLMCM = mt2
 
+    local WIN_SIZE
+
     local version = table.concat(Ext.Mod.GetMod(ModuleUUID).Info.ModVersion, ".") .. ''
-    -- local rngMax = #ModName
-    -- local funnyModNameXd = ModName[Ext.Math.Random(1, rngMax)] .. ' ' .. '[' .. version .. ']'
     local rngMax = #MOTD
     funnyModNameXd = MOTD[Ext.Math.Random(1, rngMax)] .. ' ' .. '[' .. version .. ']'
 
@@ -64,16 +64,27 @@ function LLMCM(mt2)
     mw.Closeable = true
     ViewportSize = Ext.IMGUI.GetViewportSize()
     mw:SetPos({ViewportSize[1] / 6, ViewportSize[2] / 10})
+
+    local FULLHD_SUB
+
+    if Settings.showDualPane then
+        FULLHD_SUB = 50
+        WIN_SIZE = {940, 1000}
+    else
+        FULLHD_SUB = 0
+        WIN_SIZE = {760, 1000}
+    end
+
     if ViewportSize[1] <= 1920 and ViewportSize[2] <= 1080 then
-        mw:SetSize({670, 710})
+        mw:SetSize({WIN_SIZE[1] - 170 - FULLHD_SUB, WIN_SIZE[2] - 200})
         COMBO_WIDTH = 565
     else
-        mw:SetSize({770, 1000})
+        mw:SetSize(WIN_SIZE)
         COMBO_WIDTH = 556
     end
+
     mw.AlwaysAutoResize = false
     mw.Scaling = 'Scaled'
-    mw.Font = 'Font'
     mw.Visible = true
     mw.Closeable = true
     mw.OnClose = function()
@@ -81,7 +92,7 @@ function LLMCM(mt2)
     end
 
 
-    local btnOpen = mt2:AddButton('Open')
+    local btnOpen = mt2:AddButton(Loca('Open'))
         UI:Config(btnOpen, {
             OnClick   = function()
                 mw.Open = not mw.Open
@@ -95,20 +106,25 @@ function LLMCM(mt2)
 
 
 
-    local btnLog = mt2:AddButton('Show changelog')
+    local btnLog = mt2:AddButton(Loca('Show changelog'))
     btnLog.OnClick = function()
         Changelog:CreateWindow('Lighty Lights')
     end
 
 
 
-    local styleCombo = mt2:AddCombo('Style')
+    local styleCombo = mt2:AddCombo(Loca('Style'))
         UI:Config(styleCombo, {
             Options       = StyleNames,
             SelectedIndex = StyleSettings.selectedStyle - 1,
             OnChange      = function(widget)
                 StyleSettings.selectedStyle = widget.SelectedIndex + 1
                 ApplyStyle(mw, StyleSettings.selectedStyle)
+
+                if Settings.showDualPane then
+                    JankUpdateChildWindowColor()
+                end
+
                 ResetBoneZoneTab()
 
                 if windowNotification then
@@ -124,184 +140,412 @@ function LLMCM(mt2)
                     API.Rebuild('LL2', 'Lighty Lights Elucidator')
                 end
 
-                if Mods.GizmoLib then
-                    -- local s, err = pcall(function() initGizmoLibColors() end)
-                    -- if err then
-                    --     DPrint('IF YOU SEE THIS TRY PUTTING LIGHTY LIGHTS MUCH LOVER THAN GIZMOLIB')
-                    --     DPrint('WEEEEEEEEEEEEEEEEEE ERRORS BELOW HYPERS')
-                    --     return
-                    -- end
-                end
             end
         })
 
 
     if Mods.GizmoLib and Mods.GizmoLib.GL_GLOBALS then
         Utils:StripPrefixes(Mods.LL2, Mods.GizmoLib)
-        -- GL_GLOBALS = GL_GLOBALS or {}
         GL_GLOBALS = Mods.GizmoLib.GL_GLOBALS
-        -- local s, err = pcall(function() initGizmoLibColors() end)
-        -- if err then
-        --     gizmoLibError = true
-        -- end
     end
 
-
     ApplyStyle(mw, StyleSettings.selectedStyle)
-    -- SetTextColor(mw)
     MainWindow(mw)
 end
 
 
 
+
+
 function MainWindow(mw)
 
-    local function AddTabMenuItem(label, tab)
-        E['menu'..label] = E.mainMenu:AddMenu(label)
-        E['menu'..label].OnClick = function()
-            tab.SetSelected = true
-            mw:SetScroll({0, 0})
-            E['menu'..label].Visible = false
-            OnTicks(2, function()
-                tab.SetSelected = false
-                E['menu'..label].Visible = true
-            end)
+    local Groups = {}
+
+    function AddGroup(parent, lavel, tabFn)
+        local grpTab = parent:AddGroup(lavel)
+
+        grpTab.Visible = false
+        Groups[lavel] = grpTab
+        tabFn(grpTab)
+
+        return grpTab
+    end
+
+
+    function HideGroups()
+        for _, grp in pairs(Groups) do
+            grp.Visible = false
         end
     end
 
 
-    --- idk wtf is going on, it's just can keep up with initizlizations or something
-    if gizmoLibError then
-        local txt = E.tabItemMain:AddText('IF YOU SEE THIS TRY PUTTING LIGHTY LIGHTS MUCH LOWER THAN GIZMOLIB')
-        return
+    function AddItemToMenu(menu, label, grpTab)
+        E['item' .. label] = menu:AddItem(label)
+
+        E['item' .. label].OnClick = function()
+            HideGroups()
+            grpTab.Visible = true
+            mw:SetScroll({0, 0})
+        end
+
+        return E['item' .. label]
+    end
+
+
+    function AddSelectableToPane(leftPane, label, grpTab)
+        leftPane:AddDummy(4,0)
+
+        E['item' .. label] = leftPane:AddSelectable(Loca(label))
+        E['item' .. label].SameLine = true
+
+        E['item' .. label].OnClick = function()
+            E['item' .. label].Selected = false
+            HideGroups()
+            grpTab.Visible = true
+            mw:SetScroll({0, 0})
+        end
+
+        return E['item' .. label]
     end
 
 
 
-    local mainTabBar = mw:AddTabBar('LL')
+    function MainWindowTabs(mw)
+        E.mainTabBar = mw:AddTabBar('LL')
 
 
-    -- Lights
-    E.tabItemLL = mainTabBar:AddTabItem('Lighty Lights')
+        -- Lights
+        E.tabItemLL = E.mainTabBar:AddTabItem('Lighty Lights')
+        E.tabItemLL:AddSeparator('')
 
-    E.barMain = E.tabItemLL:AddTabBar('Create')
+        E.barMain = E.tabItemLL:AddTabBar('Create')
 
+        E.tabItemMain = E.barMain:AddTabItem(Loca('Lights'))
 
-    E.tabItemMain = E.barMain:AddTabItem('Lights')
-    MainTab(E.tabItemMain)
+        --- idk wtf is going on, it's just can keep up with initizlizations or something
+        if gizmoLibError then
+            local txt = E.tabItemMain:AddText('IF YOU SEE THIS TRY PUTTING LIGHTY LIGHTS MUCH LOWER THAN GIZMOLIB')
+            return
+        end
 
-    E.tabItemOP = E.barMain:AddTabItem('Origin Point')
-    Origin2PointTab(E.tabItemOP)
+        MainTab(E.tabItemMain)
 
-    E.tabItemGobo = E.barMain:AddTabItem('Gobo')
-    Gobo2Tab(E.tabItemGobo)
+        E.tabItemOP = E.barMain:AddTabItem(Loca('Origin Point'))
+        Origin2PointTab(E.tabItemOP)
 
-    E.tabItemSaver = E.barMain:AddTabItem('Saver')
-    Saver2Tab(E.tabItemSaver)
+        E.tabItemGobo = E.barMain:AddTabItem(Loca('Gobo'))
+        Gobo2Tab(E.tabItemGobo)
 
-
-
-    -- Anl
-    E.tabItemAnlM = mainTabBar:AddTabItem('AnL')
-
-    E.barAnl = E.tabItemAnlM:AddTabBar('AnL2')
-
-    E.tabItemAnl = E.barAnl:AddTabItem('Basic')
-    Anal3Tab(E.tabItemAnl)
-
-    E.tabItemAnlParams = E.barAnl:AddTabItem('Advanced')
-    AnalParamsTab(E.tabItemAnlParams)
+        E.tabItemSaver = E.barMain:AddTabItem(Loca('Saver'))
+        Saver2Tab(E.tabItemSaver)
 
 
+        -- Anl
+        E.tabItemAnlM = E.mainTabBar:AddTabItem(Loca('AnL'))
+        E.tabItemAnlM:AddSeparator('')
+
+        E.barAnl = E.tabItemAnlM:AddTabBar('AnL2')
+
+        E.tabItemAnl = E.barAnl:AddTabItem(Loca('Basic'))
+        Anal3Tab(E.tabItemAnl)
+
+        E.tabItemAnlParams = E.barAnl:AddTabItem(Loca('Advanced'))
+        AnalParamsTab(E.tabItemAnlParams)
 
 
-    -- PM
-    E.tabItemPM = mainTabBar:AddTabItem('Photo Mode')
-    E.tabItemPM.IDContext = 'ddwd'
+        -- PM
+        E.tabItemPM = E.mainTabBar:AddTabItem(Loca('Photo Mode'))
+        E.tabItemPM:AddSeparator('')
 
-    E.barPM = E.tabItemPM:AddTabBar('xd')
-    E.barPM.IDContext = 'klamdlkamdwdwdwd'
+        E.barPM = E.tabItemPM:AddTabBar('xd')
 
-    E.tabItemDum = E.barPM:AddTabItem('Dummies')
-    E.tabItemDum.IDContext = 'klamdlkamwd'
-    BetterPMDummy(E.tabItemDum)
+        E.tabItemDum = E.barPM:AddTabItem(Loca('Dummies'))
+        BetterPMDummy(E.tabItemDum)
 
-    E.tabItemEnb = E.barPM:AddTabItem('Environment')
-    E.tabItemEnb.IDContext = 'klddddddddddddamdlkamwd'
-    BetterPMTab(E.tabItemEnb)
+        E.tabItemEnb = E.barPM:AddTabItem(Loca('Environment'))
+        BetterPMTab(E.tabItemEnb)
 
-    E.tabItemCam = E.barPM:AddTabItem('Camera')
-    E.tabItemCam.IDContext = 'kldddwdwdwddddddddddamdlkamwd'
-    BetterPMCam(E.tabItemCam)
+        E.tabItemCam = E.barPM:AddTabItem(Loca('Camera'))
+        BetterPMCam(E.tabItemCam)
 
 
+        -- Bone Zone
+        E.tabItemBZM = E.mainTabBar:AddTabItem(Loca('Bone Zone'))
+        E.tabItemBZM:AddSeparator('')
+
+        E.barBZ = E.tabItemBZM:AddTabBar('awdawdawdawd')
+
+        if not Settings.readTheRules then
+            E.tabItemBZA = E.barBZ:AddTabItem(Loca('User agreement'))
+            BoneZoneAgree(E.tabItemBZA)
+        end
+
+        E.tabItemBZ = E.barBZ:AddTabItem(Loca('Boner'))
+        E.tabItemBZ.Visible = Settings.readTheRules
+        BoneZoneTab(E.tabItemBZ)
+
+        E.tabItemBZSaved = E.barBZ:AddTabItem(Loca('Pose manager'))
+        E.tabItemBZSaved.Visible = Settings.readTheRules
+        BoneZoneSaved(E.tabItemBZSaved)
+
+        E.tabItemBZAtt = E.barBZ:AddTabItem(Loca('Attachies'))
+        E.tabItemBZAtt.Visible = Settings.readTheRules
+        BoneZoneAtt(E.tabItemBZAtt)
 
 
-    -- Bone Zone
-    E.tabItemBZM = mainTabBar:AddTabItem('Bone Zone')
+        -- Useful
+        E.tabItemUse = E.mainTabBar:AddTabItem(Loca('Useful'))
+        E.tabItemUse:AddSeparator('')
 
-    E.barBZ = E.tabItemBZM:AddTabBar('awdawdawdawd')
+        E.barUse = E.tabItemUse:AddTabBar('xd3dddddddddddddddddddddd')
 
-    if not Settings.readTheRules then
-        E.tabItemBZA = E.barBZ:AddTabItem('User agreement')
-        BoneZoneAgree(E.tabItemBZA)
+        E.tabUtils = E.barUse:AddTabItem(Loca('Useful'))
+        Utils2Tab(E.tabUtils)
+
+        E.tabUtilsStatus = E.barUse:AddTabItem(Loca('Status manager'))
+        UsefulStatus(E.tabUtilsStatus)
+
+        E.tabUtilsTodo = E.barUse:AddTabItem(Loca('Todo'))
+        Todo2App(E.tabUtilsTodo)
+
+
+        -- Settings
+        E.settingsTab = E.mainTabBar:AddTabItem(Loca('Settings'))
+        E.settingsTab:AddSeparator('')
+
+        Settings2Tab(E.settingsTab)
     end
 
-    E.tabItemBZ = E.barBZ:AddTabItem('Boner')
-    E.tabItemBZ.Visible = Settings.readTheRules
-    BoneZoneTab(E.tabItemBZ)
-
-    E.tabItemBZSaved = E.barBZ:AddTabItem('Pose Manager')
-    E.tabItemBZSaved.Visible = Settings.readTheRules
-    BoneZoneSaved(E.tabItemBZSaved)
-
-    E.tabItemBZAtt = E.barBZ:AddTabItem('Attachies')
-    E.tabItemBZAtt.Visible = Settings.readTheRules
-    BoneZoneAtt(E.tabItemBZAtt)
 
 
-
-    -- Useful
-    E.tabItemUse = mainTabBar:AddTabItem('Useful2')
-
-    E.barUse = E.tabItemUse:AddTabBar('xd3dddddddddddddddddddddd')
-
-    E.tabUtils = E.barUse:AddTabItem('Useful')
-    Utils2Tab(E.tabUtils)
-
-    E.tabUtilsStatus = E.barUse:AddTabItem('Status manager')
-    UsefulStatus(E.tabUtilsStatus)
-
-    E.tabUtilsTodo = E.barUse:AddTabItem('Todo')
-    Todo2App(E.tabUtilsTodo)
-
-    -- E.tabUtilsDocs = E.barUse:AddTabItem('Docs')
-    -- Docs2Tab(E.tabUtilsDocs)
-
-
-
-
-    E.settingsTab = mainTabBar:AddTabItem('Settings')
-    Settings2Tab(E.settingsTab)
-
-
-    function Garbo2Floats()
-        if Settings.showFloats then
-            E.mainMenu = mw:AddMainMenu('awdawd')
-            if not gizmoLibError then
-                AddTabMenuItem('Lights',       E.tabItemMain)
-                AddTabMenuItem('AnL',          E.anl3Tab)
-                AddTabMenuItem('PM',           E.betterPM)
-                AddTabMenuItem('Bone Zone',    E.boneZone)
-                AddTabMenuItem('Origin Point', E.origin2PointTab)
-                AddTabMenuItem('Gobo',         E.goboTab)
-                AddTabMenuItem('Useful',       E.utilsTab)
-                AddTabMenuItem('Saver',        E.saverTab)
-                AddTabMenuItem('Settings',     E.settingsTab)
-                AddTabMenuItem('Todo',         E.todoTab)
-                AddTabMenuItem('Docs',         E.docsTab)
+    function MainWindowFloats(mw)
+        local function AddMenuToMainMenu(label, Groups)
+            E['menu' .. label] = E.mainMainMenu:AddMenu(Loca(label))
+            for _, grp in ipairs(Groups) do
+                AddItemToMenu(E['menu' .. label], grp[1], grp[2])
             end
         end
+
+
+        E.mainMainMenu = mw:AddMainMenu('awdawd')
+
+        -- Lights
+        E.tabItemMain      = AddGroup(mw, 'Lights',       MainTab)
+        E.tabItemOP        = AddGroup(mw, 'Origin Point', Origin2PointTab)
+        E.tabItemGobo      = AddGroup(mw, 'Gobo',         Gobo2Tab)
+        E.tabItemSaver     = AddGroup(mw, 'Saver',        Saver2Tab)
+
+
+        -- AnL
+        E.tabItemAnl       = AddGroup(mw, 'Basic',    Anal3Tab)
+        E.tabItemAnlParams = AddGroup(mw, 'Advanced', AnalParamsTab)
+
+
+        -- Photo Mode
+        E.tabItemDum = AddGroup(mw, 'Dummies',     BetterPMDummy)
+        E.tabItemEnb = AddGroup(mw, 'Environment', BetterPMTab)
+        E.tabItemCam = AddGroup(mw, 'Camera',      BetterPMCam)
+
+
+        -- Bone Zone
+        if not Settings.readTheRules then
+            E.tabItemBZA = AddGroup(mw, 'User agreement', BoneZoneAgree)
+        end
+
+        E.tabItemBZ      = AddGroup(mw, 'Boner',        BoneZoneTab)
+        E.tabItemBZSaved = AddGroup(mw, 'Pose manager', BoneZoneSaved)
+        E.tabItemBZAtt   = AddGroup(mw, 'Attachies',    BoneZoneAtt)
+
+
+        -- Useful
+        E.tabUtils       = AddGroup(mw, 'Useful',         Utils2Tab)
+        E.tabUtilsStatus = AddGroup(mw, 'Status manager', UsefulStatus)
+        E.tabUtilsTodo   = AddGroup(mw, 'Todo',           Todo2App)
+
+
+        -- Settings
+        E.settingsTab = AddGroup(mw, 'Settings', Settings2Tab)
+
+
+
+        if gizmoLibError then
+            E.tabItemMain.Visible = true
+            E.tabItemMain:AddText('IF YOU SEE THIS TRY PUTTING LIGHTY LIGHTS MUCH LOWER THAN GIZMOLIB')
+            return
+        end
+
+
+        -- Lights
+        AddMenuToMainMenu('Lighty Lights', {
+            {'Lights',       E.tabItemMain},
+            {'Origin Point', E.tabItemOP},
+            {'Gobo',         E.tabItemGobo},
+            {'Saver',        E.tabItemSaver}
+        })
+
+
+        -- AnL
+        AddMenuToMainMenu('AnL', {
+            {'Basic',    E.tabItemAnl},
+            {'Advanced', E.tabItemAnlParams}
+        })
+
+
+        -- Photo Mode
+
+        AddMenuToMainMenu('Photo Mode', {
+            {'Dummies',     E.tabItemDum},
+            {'Environment', E.tabItemEnb},
+            {'Camera',      E.tabItemCam}
+        })
+
+        -- Bone Zone
+        E.menuBoneZone = E.mainMainMenu:AddMenu('Bone Zone')
+
+        if not Settings.readTheRules then
+            AddItemToMenu(E.menuBoneZone, 'Bone Zone [User agreement]', E.tabItemBZA)
+        else
+            AddItemToMenu(E.menuBoneZone, 'Boner', E.tabItemBZ)
+            AddItemToMenu(E.menuBoneZone, 'Pose manager', E.tabItemBZSaved)
+            AddItemToMenu(E.menuBoneZone, 'Attachies', E.tabItemBZAtt)
+        end
+
+
+        -- Useful
+        AddMenuToMainMenu('Useful', {
+            {'Useful',         E.tabUtils},
+            {'Status manager', E.tabUtilsStatus},
+            {'Todo',           E.tabUtilsTodo}
+        })
+
+
+        -- Settings
+        local menuSettings = E.mainMainMenu:AddMenu(Loca('Settings'))
+        AddItemToMenu(menuSettings, 'Settings', E.settingsTab)
+
+
+        E.tabItemMain.Visible = true
+    end
+
+
+
+    function MainWindowDualPane(mw)
+        local tbl = mw:AddTable('dual', 2)
+        tbl:AddColumn('colxd', 'WidthFixed', 180)
+        tbl:AddColumn('colxd2', 'WidthStretch')
+
+        local row = tbl:AddRow()
+        local cellLeft = row:AddCell()
+        local cellRight = row:AddCell()
+
+        local sub4 = 0.02
+        local CWColro = Vector.__add(Style.Colors.windowBg, {sub4, sub4, sub4, 0})
+
+
+        E.cWLeft = cellLeft:AddChildWindow('colleft')
+        E.cWLeft:SetColor('ChildBg', CWColro)
+
+        E.cWRight = cellRight:AddChildWindow('colright')
+        E.cWRight:SetColor('ChildBg', CWColro)
+
+
+        -- Lights
+        E.tabItemMain  = AddGroup(E.cWRight, 'Lights',       MainTab)
+        E.tabItemOP    = AddGroup(E.cWRight, 'Origin Point', Origin2PointTab)
+        E.tabItemGobo  = AddGroup(E.cWRight, 'Gobo',         Gobo2Tab)
+        E.tabItemSaver = AddGroup(E.cWRight, 'Saver',        Saver2Tab)
+
+
+        -- AnL
+        E.tabItemAnl       = AddGroup(E.cWRight, 'Basic',    Anal3Tab)
+        E.tabItemAnlParams = AddGroup(E.cWRight, 'Advanced', AnalParamsTab)
+
+
+        -- Photo Mode
+        E.tabItemDum = AddGroup(E.cWRight, 'Dummies',     BetterPMDummy)
+        E.tabItemEnb = AddGroup(E.cWRight, 'Environment', BetterPMTab)
+        E.tabItemCam = AddGroup(E.cWRight, 'Camera',      BetterPMCam)
+
+
+        -- Bone Zone
+        if not Settings.readTheRules then
+            E.tabItemBZA = AddGroup(E.cWRight, 'User agreement', BoneZoneAgree)
+        end
+
+        E.tabItemBZ      = AddGroup(E.cWRight, 'Boner',        BoneZoneTab)
+        E.tabItemBZSaved = AddGroup(E.cWRight, 'Pose manager', BoneZoneSaved)
+        E.tabItemBZAtt   = AddGroup(E.cWRight, 'Attachies',    BoneZoneAtt)
+
+
+        -- Useful
+        E.tabUtils       = AddGroup(E.cWRight, 'Useful',         Utils2Tab)
+        E.tabUtilsStatus = AddGroup(E.cWRight, 'Status manager', UsefulStatus)
+        E.tabUtilsTodo   = AddGroup(E.cWRight, 'Todo',           Todo2App)
+
+
+        -- Settings
+        E.settingsTab = AddGroup(E.cWRight, 'Settings', Settings2Tab)
+
+
+        if gizmoLibError then
+            E.tabItemMain.Visible = true
+            E.tabItemMain:AddText('IF YOU SEE THIS TRY PUTTING LIGHTY LIGHTS MUCH LOWER THAN GIZMOLIB')
+            return
+        end
+
+
+        -- Lights
+        E.cWLeft:AddSeparatorText('Lighty Lights')
+
+        AddSelectableToPane(E.cWLeft, 'Lights',       E.tabItemMain)
+        AddSelectableToPane(E.cWLeft, 'Origin Point', E.tabItemOP)
+        AddSelectableToPane(E.cWLeft, 'Gobo',         E.tabItemGobo)
+        AddSelectableToPane(E.cWLeft, 'Saver',        E.tabItemSaver)
+
+
+        -- AnL
+        E.cWLeft:AddSeparatorText('AnL')
+
+        AddSelectableToPane(E.cWLeft, 'Basic',    E.tabItemAnl)
+        AddSelectableToPane(E.cWLeft, 'Advanced', E.tabItemAnlParams)
+
+
+        -- Photo Mode
+        E.cWLeft:AddSeparatorText('Photo Mode')
+
+        AddSelectableToPane(E.cWLeft, 'Dummies',     E.tabItemDum)
+        AddSelectableToPane(E.cWLeft, 'Environment', E.tabItemEnb)
+        AddSelectableToPane(E.cWLeft, 'Camera',      E.tabItemCam)
+
+
+        -- Bone Zone
+        E.cWLeft:AddSeparatorText('Bone Zone')
+
+        E.grpJank = E.cWLeft:AddGroup('janmk')
+
+        if not Settings.readTheRules then
+            AddSelectableToPane(E.grpJank, 'User agreement', E.tabItemBZA)
+        else
+            AddSelectableToPane(E.grpJank, 'Boner',        E.tabItemBZ)
+            AddSelectableToPane(E.grpJank, 'Pose manager', E.tabItemBZSaved)
+            AddSelectableToPane(E.grpJank, 'Attachies',    E.tabItemBZAtt)
+        end
+
+
+        -- Useful
+        E.cWLeft:AddSeparatorText('Useful')
+
+        AddSelectableToPane(E.cWLeft, 'Useful',         E.tabUtils)
+        AddSelectableToPane(E.cWLeft, 'Status manager', E.tabUtilsStatus)
+        AddSelectableToPane(E.cWLeft, 'Todo',           E.tabUtilsTodo)
+
+
+        -- Settings
+        E.cWLeft:AddSeparatorText('Settings')
+
+        AddSelectableToPane(E.cWLeft, 'Settings', E.settingsTab)
+
+        E.tabItemMain.Visible = true
     end
 
 
@@ -330,47 +574,77 @@ function MainWindow(mw)
                 local elementType = tostring(widget):match('^(%w+)')
 
                 if elementType == 'Button' then
-                    -- Imgui.FadeColor(widget, 'Button', Style.Colors.buttonHovered, Style.Colors.button, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'Button', Style.Colors.buttonHovered, Style.Colors.button, Settings.fadeTime)
 
                 elseif elementType == 'Checkbox' then
-                    -- Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
 
                 elseif elementType == 'SliderScalar' or elementType == 'SliderInt' then
-                    -- Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
-                    -- Imgui.FadeColor(widget, 'FrameBgHovered', Style.Colors.frameBgHovered, Style.Colors.frameBgHovered, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBgHovered', Style.Colors.frameBgHovered, Style.Colors.frameBgHovered, Settings.fadeTime)
 
                 elseif elementType == 'InputText' then
-                    -- Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
 
                 elseif elementType == 'ColorEdit' then
-                    -- Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
 
                 elseif elementType == 'Combo' then
-                    -- Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'FrameBg', Style.Colors.frameBgHovered, Style.Colors.frameBg, Settings.fadeTime)
 
                 elseif elementType == 'TabItem' then
-                    -- Imgui.FadeColor(widget, 'TabActive', Style.Colors.tabHovered, Style.Colors.tabActive, Settings.fadeTime)
-                    -- Imgui.FadeColor(widget, 'Tab', Style.Colors.tabHovered, Style.Colors.tab, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'TabActive', Style.Colors.tabHovered, Style.Colors.tabActive, Settings.fadeTime)
+                    -- Imgui.FadeColor(e, 'TabHovered', Style.Colors.tabHovered, Style.Colors.tab, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'Tab', Style.Colors.tabHovered, Style.Colors.tab, Settings.fadeTime)
 
                 elseif elementType == 'CollapsingHeader' then
-                    -- Imgui.FadeColor(widget, 'Header', Style.Colors.headerHovered, Style.Colors.header, Settings.fadeTime)
+                    Imgui.FadeColor(widget, 'Header', Style.Colors.headerHovered, Style.Colors.header, Settings.fadeTime)
 
+                elseif elementType == 'Selectable' then
+                    local sub = 0.2
+                    Imgui.FadeColor(widget, 'HeaderHovered', Style.Colors.special, Vector.__sub(Style.Colors.special, {sub, sub, sub, 0}), Settings.fadeTime)
+
+                elseif elementType == 'Menu' then
+                    local sub = 0.3
+                    local sub2 = 0.4
+                    Imgui.FadeColor(widget, 'HeaderHovered', Vector.__sub(Style.Colors.special, {sub2, sub2, sub2, 0}), Vector.__sub(Style.Colors.special, {sub, sub, sub, 0}), Settings.fadeTime)
                 end
-
-                -- DPrint(widget.Label)
-                -- DPrint(widget.Handle)
-
             end
         end
     end
 
-    do --- Init UI decorations
-        FunnyStuff()
-        ButtonSizes()
-        Settings:Load()
-        -- Garbo2Floats()
+
+
+    function JankUpdateChildWindowColor()
+        --- TBD: temp
+        local sub4 = 0.02
+        local CWColro = Vector.__add(Style.Colors.windowBg, {sub4, sub4, sub4, 0})
+        E.cWLeft:SetColor('ChildBg', CWColro)
+        E.cWRight:SetColor('ChildBg', CWColro)
+        winLtnFav:SetColor('ChildBg', Style.Colors.childBg)
+        winAtmFav:SetColor('ChildBg', Style.Colors.childBg)
+        cWLtn:SetColor('ChildBg', Style.Colors.childBg)
+        cWAtm:SetColor('ChildBg', Style.Colors.childBg)
+        E.savedPoseParent:SetColor('ChildBg', Style.Colors.childBg)
+        E.winStatuses:SetColor('ChildBg', Style.Colors.childBg)
+        saveLoadWindow:SetColor('ChildBg', Style.Colors.childBg)
     end
 
+
+    do
+        Settings:Load()
+
+        if Settings.showDualPane then
+            MainWindowDualPane(mw)
+        elseif Settings.showFloats then
+            MainWindowFloats(mw)
+        else
+            MainWindowTabs(mw)
+        end
+
+        FunnyStuff()
+        ButtonSizes()
+    end
 end
 
 
@@ -401,11 +675,11 @@ function MainTab(p)
     local rngMax2 = #Xdddd
     p:AddSeparatorText(Xdddd[Ext.Math.Random(1, rngMax2)])
 
-    E.checkTypePoint = p:AddCheckbox('Point')
+    E.checkTypePoint = p:AddCheckbox(Loca('Point'))
         UI:Config(E.checkTypePoint, {
             Checked  = Settings.defaultLightType == 'Point',
             OnChange = function()
-                lightType = 'Point' -- 0
+                _GLL.selectedLightType = 'Point' -- 0
                 E.checkTypeSpot.Checked = false
                 E.checkTypeDir.Checked  = false
             end
@@ -413,12 +687,12 @@ function MainTab(p)
 
 
 
-    E.checkTypeSpot = p:AddCheckbox('Spotlight')
+    E.checkTypeSpot = p:AddCheckbox(Loca('Spotlight'))
         UI:Config(E.checkTypeSpot, {
             Checked  = Settings.defaultLightType == 'Spotlight',
             SameLine = true,
             OnChange = function()
-                lightType = 'Spotlight' -- 1
+                _GLL.selectedLightType = 'Spotlight' -- 1
                 E.checkTypePoint.Checked = false
                 E.checkTypeDir.Checked   = false
             end
@@ -426,12 +700,12 @@ function MainTab(p)
 
 
 
-    E.checkTypeDir = p:AddCheckbox('Directional')
+    E.checkTypeDir = p:AddCheckbox(Loca('Directional'))
         UI:Config(E.checkTypeDir, {
             Checked  = Settings.defaultLightType == 'Directional',
             SameLine = true,
             OnChange = function()
-                lightType = 'Directional' -- 2
+                _GLL.selectedLightType = 'Directional' -- 2
                 E.checkTypePoint.Checked = false
                 E.checkTypeSpot.Checked  = false
             end
@@ -439,7 +713,7 @@ function MainTab(p)
 
 
 
-    E.btnCreate2 = p:AddButton('Create')
+    E.btnCreate2 = p:AddButton(Loca('Create'))
         UI:Config(E.btnCreate2, {
             SameLine = true,
             OnClick  = function()
@@ -533,7 +807,7 @@ function MainTab(p)
 
 
 
-    txtCreateLight = p:AddText('Created lights')
+    txtCreateLight = p:AddText(Loca('Created lights'))
         UI:Config(txtCreateLight, { SameLine = true })
 
 
@@ -546,7 +820,7 @@ function MainTab(p)
 
 
 
-    E.btnRenameLight = p:AddButton('Rename')
+    E.btnRenameLight = p:AddButton(Loca('Rename'))
         UI:Config(E.btnRenameLight, {
             SameLine = true,
             Disabled = false,
@@ -575,7 +849,7 @@ function MainTab(p)
 
 
 
-    ER.btnDelete = p:AddButton('Delete')
+    ER.btnDelete = p:AddButton(Loca('Delete'))
         UI:Config(ER.btnDelete, {
             OnClick = function()
                 DeleteLight()
@@ -585,7 +859,7 @@ function MainTab(p)
 
 
     local confirmTimer
-    ER.btnDeleteAll = p:AddButton('Delete all')
+    ER.btnDeleteAll = p:AddButton(Loca('Delete all'))
         UI:Config(ER.btnDeleteAll, {
             SameLine = true,
             OnClick  = function()
@@ -601,7 +875,7 @@ function MainTab(p)
 
 
 
-    ER.btnConfirmDeleteAll = p:AddButton('Confirm')
+    ER.btnConfirmDeleteAll = p:AddButton(Loca('Confirm'))
     ER.btnConfirmDeleteAll.Visible = false
         UI:Config(ER.btnConfirmDeleteAll, {
             SameLine = true,
@@ -639,7 +913,7 @@ function MainTab(p)
 
 
 
-    ER.btnDuplicate = p:AddButton('Duplicate')
+    ER.btnDuplicate = p:AddButton(Loca('Duplicate'))
         UI:Config(ER.btnDuplicate, {
             SameLine = true,
             Disabled = false,
@@ -652,7 +926,7 @@ function MainTab(p)
 
 
 
-    E.checkSelectedLightNotification = p:AddCheckbox('Selected light popup')
+    E.checkSelectedLightNotification = p:AddCheckbox(Loca('Selected light popup'))
         UI:Config(E.checkSelectedLightNotification, {
             SameLine = true,
             OnChange = function(e)
@@ -694,7 +968,7 @@ function MainTab(p)
 
 
 
-    E.toggleLightButton = p:AddButton('Toggle light')
+    E.toggleLightButton = p:AddButton(Loca('Toggle light'))
         UI:Config(E.toggleLightButton, {
             OnClick   = function()
                 if not _GLL.selectedUuid then return end
@@ -735,7 +1009,7 @@ function MainTab(p)
 
 
 
-    E.toggleLightsButton = p:AddButton('Toggle all')
+    E.toggleLightsButton = p:AddButton(Loca('Toggle all'))
         UI:Config(E.toggleLightsButton, {
             SameLine  = true,
             OnClick   = function()
@@ -747,7 +1021,7 @@ function MainTab(p)
 
 
 
-    E.toggleMarkerButton = p:AddButton('Toggle marker')
+    E.toggleMarkerButton = p:AddButton(Loca('Toggle marker'))
         UI:Config(E.toggleMarkerButton, {
             SameLine  = true,
             OnClick   = function()
@@ -759,7 +1033,7 @@ function MainTab(p)
 
 
 
-    E.toggleAllMarkersButton = p:AddButton('Toggle all')
+    E.toggleAllMarkersButton = p:AddButton(Loca('Toggle all'))
         UI:Config(E.toggleAllMarkersButton, {
             SameLine  = true,
             OnClick   = function()
@@ -772,7 +1046,7 @@ function MainTab(p)
 
 
 
-    E.btnMazzleBeam = p:AddButton('Mazzle beams')
+    E.btnMazzleBeam = p:AddButton(Loca('Mazzle beams'))
         UI:Config(E.btnMazzleBeam, {
             SameLine = true,
             OnClick  = function()
@@ -785,7 +1059,7 @@ function MainTab(p)
 
 
     ---------------------------------------------------------
-    p:AddSeparatorText('Parameters')
+    p:AddSeparatorText(Loca('Parameters'))
     ---------------------------------------------------------
 
     local txtttt = p:AddText([[    Drag sliders (without middle thingy) support
@@ -793,12 +1067,12 @@ function MainTab(p)
 
     local txtttt = p:AddText([[    Double click to enter value manually]])
 
-    E.collapseParameters = p:AddCollapsingHeader('Main parameters')
+    E.collapseParameters = p:AddCollapsingHeader(Loca('Main parameters'))
     E.collapseParameters.DefaultOpen = true
 
 
 
-    E.treeGen = E.collapseParameters:AddTree('General')
+    E.treeGen = E.collapseParameters:AddTree(Loca('General'))
     E.treeGen.DefaultOpen = Settings.openByDefaultMainGen
 
 
@@ -859,7 +1133,7 @@ function MainTab(p)
             UI:Config(textPicker, { SameLine = true })
     else
         E.pickerLightColor = E.treeGen:AddColorEdit('')
-        textPicker = E.treeGen:AddText('Color (lick me)')
+        textPicker = E.treeGen:AddText(Loca('Color (lick me)'))
             UI:Config(textPicker, { SameLine = true })
     end
 
@@ -887,7 +1161,7 @@ function MainTab(p)
     end
 
 
-    E.txtSaveColor = E.treeGen:AddText('Saved colors')
+    E.txtSaveColor = E.treeGen:AddText(Loca('Saved colors'))
         UI:Config(E.txtSaveColor, { SameLine = true })
 
     E.pickerLightColor.NoAlpha     = true
@@ -915,7 +1189,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightIntensityReset = E.treeGen:AddButton('Power')
+    ER.btnLightIntensityReset = E.treeGen:AddButton(Loca('Power'))
         UI:Config(ER.btnLightIntensityReset, {
             SameLine = true,
             OnClick  = function()
@@ -942,7 +1216,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightTempReset = E.treeGen:AddButton('Temperature')
+    ER.btnLightTempReset = E.treeGen:AddButton(Loca('Temperature'))
         UI:Config(ER.btnLightTempReset, {
             SameLine = true,
             OnClick  = function()
@@ -967,7 +1241,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightRadiusReset = E.treeGen:AddButton('Distance')
+    ER.btnLightRadiusReset = E.treeGen:AddButton(Loca('Distance'))
         UI:Config(ER.btnLightRadiusReset, {
             SameLine = true,
             OnClick  = function()
@@ -991,7 +1265,7 @@ function MainTab(p)
 
 
 
-    textChannel = E.treeGen:AddText('Light channel')
+    textChannel = E.treeGen:AddText(Loca('Light channel'))
         UI:Config(textChannel, {SameLine = true, Tooltip = [[    What object is affected by light		]]})
 
 
@@ -1007,7 +1281,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightScatterReset = E.treeGen:AddButton('Scattering')
+    ER.btnLightScatterReset = E.treeGen:AddButton(Loca('Scattering'))
         UI:Config(ER.btnLightScatterReset, {
             SameLine = true,
             OnClick  = function()
@@ -1020,7 +1294,7 @@ function MainTab(p)
 
 
 
-    E.checkLightFill = E.treeGen:AddCheckbox('Scattering fill-light')
+    E.checkLightFill = E.treeGen:AddCheckbox(Loca('Scattering fill-light'))
         UI:Config(E.checkLightFill, {
             Checked  = true,
             OnChange = function()
@@ -1038,7 +1312,7 @@ function MainTab(p)
 
 
 
-    E.treePoint = E.collapseParameters:AddTree('Point')
+    E.treePoint = E.collapseParameters:AddTree(Loca('Point'))
         UI:Config(E.treePoint, {
             IDContext   = 'soawdawddkfn',
             DefaultOpen = Settings.openByDefaultMainPoint
@@ -1069,7 +1343,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightSharpReset = E.treePoint:AddButton('Sharpening')
+    ER.btnLightSharpReset = E.treePoint:AddButton(Loca('Sharpening'))
         UI:Config(ER.btnLightSharpReset, {
             SameLine = true,
             OnClick  = function()
@@ -1082,7 +1356,7 @@ function MainTab(p)
 
 
 
-    E.treeSpot = E.collapseParameters:AddTree('Spotlight')
+    E.treeSpot = E.collapseParameters:AddTree(Loca('Spotlight'))
         UI:Config(E.treeSpot, {
             IDContext   = 'sodkfn',
             DefaultOpen = Settings.openByDefaultMainSpot
@@ -1101,7 +1375,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightOuterReset = E.treeSpot:AddButton('Outer angle')
+    ER.btnLightOuterReset = E.treeSpot:AddButton(Loca('Outer angle'))
         UI:Config(ER.btnLightOuterReset, {
             SameLine = true,
             OnClick  = function()
@@ -1125,7 +1399,7 @@ function MainTab(p)
 
 
 
-    ER.btnLightInnerReset = E.treeSpot:AddButton('Inner angle')
+    ER.btnLightInnerReset = E.treeSpot:AddButton(Loca('Inner angle'))
         UI:Config(ER.btnLightInnerReset, {
             SameLine = true,
             OnClick  = function()
@@ -1142,7 +1416,7 @@ function MainTab(p)
 
 
 
-    E.treeDir = E.collapseParameters:AddTree('Directional')
+    E.treeDir = E.collapseParameters:AddTree(Loca('Directional'))
         UI:Config(E.treeDir, {
             IDContext   = 'sodsdfkfn',
             DefaultOpen = Settings.openByDefaultMainDir
@@ -1150,7 +1424,7 @@ function MainTab(p)
 
 
 
-    E.slLightDirEnd = E.treeDir:AddDrag('Falloff front', 0, 0, 20, 1)
+    E.slLightDirEnd = E.treeDir:AddDrag(Loca('Falloff front'), 0, 0, 20, 1)
         UI:Config(E.slLightDirEnd, {
             IDContext = 'olkjsdeafoiuzsrenbf',
             OnChange  = function(e)
@@ -1162,7 +1436,7 @@ function MainTab(p)
 
 
 
-    E.slLightDirSide = E.treeDir:AddDrag('Falloff back', 0, 0, 20, 1)
+    E.slLightDirSide = E.treeDir:AddDrag(Loca('Falloff back'), 0, 0, 20, 1)
         UI:Config(E.slLightDirSide, {
             IDContext = 'o12312',
             OnChange  = function(e)
@@ -1174,7 +1448,7 @@ function MainTab(p)
 
 
 
-    E.slLightDirSide2 = E.treeDir:AddDrag('Falloff sides', 0, 0, 10, 1)
+    E.slLightDirSide2 = E.treeDir:AddDrag(Loca('Falloff sides'), 0, 0, 10, 1)
         UI:Config(E.slLightDirSide2, {
             IDContext = 'asdaw',
             OnChange  = function(e)
@@ -1198,12 +1472,12 @@ function MainTab(p)
 
 
 
-    textFunc = E.treeDir:AddText('Attenuation')
+    textFunc = E.treeDir:AddText(Loca('Attenuation'))
         UI:Config(textFunc, { SameLine = true })
 
 
 
-    E.slLightDirDim = E.treeDir:AddDrag('Width/Height/Length', 0, 0, 100, 1)
+    E.slLightDirDim = E.treeDir:AddDrag(Loca('Width/Height/Length'), 0, 0, 100, 1)
         UI:Config(E.slLightDirDim, {
             IDContext   = 'lkasenfaolkejfn',
             Components  = 3,
@@ -1224,7 +1498,7 @@ function MainTab(p)
 
 
 
-    ER.btnSavePos = p:AddButton('Save')
+    ER.btnSavePos = p:AddButton(Loca('Save'))
         UI:Config(ER.btnSavePos, {
             OnClick = function(e)
                 if not _GLL.selectedUuid then return end
@@ -1239,7 +1513,7 @@ function MainTab(p)
 
 
 
-    ER.btnLoadPos = p:AddButton('Load')
+    ER.btnLoadPos = p:AddButton(Loca('Load'))
         UI:Config(ER.btnLoadPos, {
             SameLine = true,
             OnClick  = function(e)
@@ -1255,7 +1529,7 @@ function MainTab(p)
 
 
 
-    ER.posReset = p:AddButton('Reset position')
+    ER.posReset = p:AddButton(Loca('Reset position'))
         UI:Config(ER.posReset, {
             IDContext = 'resetPos',
             SameLine  = true,
@@ -1267,7 +1541,7 @@ function MainTab(p)
 
 
 
-    ER.rotReset = p:AddButton('Reset rotation')
+    ER.rotReset = p:AddButton(Loca('Reset rotation'))
         UI:Config(ER.rotReset, {
             IDContext = 'resetRos',
             SameLine  = true,
@@ -1278,7 +1552,7 @@ function MainTab(p)
 
 
 
-    E.checkStick = p:AddCheckbox('Stick to camera')
+    E.checkStick = p:AddCheckbox(Loca('Stick to camera'))
         UI:Config(E.checkStick, {
             OnChange = function(e)
                 if not _GLL.selectedUuid then e.Checked = false return end
@@ -1288,7 +1562,7 @@ function MainTab(p)
 
 
 
-    E.worldTree = p:AddCollapsingHeader('World relative')
+    E.worldTree = p:AddCollapsingHeader(Loca('World relative'))
     E.worldTree.DefaultOpen = Settings.openByDefaultMainWorld
 
 
@@ -1327,7 +1601,7 @@ function MainTab(p)
 
 
 
-    local textZ = E.worldTree:AddText('South/North')
+    local textZ = E.worldTree:AddText(Loca('South/North'))
         UI:Config(textZ, {
             IDContext = 'awdadwdawdawdawda',
             SameLine  = true
@@ -1369,7 +1643,7 @@ function MainTab(p)
 
 
 
-    local textY = E.worldTree:AddText('Down/Up')
+    local textY = E.worldTree:AddText(Loca('Down/Up'))
         UI:Config(textY, {
             IDContext = 'awdadwdawdawdawda',
             SameLine  = true
@@ -1411,7 +1685,7 @@ function MainTab(p)
 
 
 
-    local textX = E.worldTree:AddText('West/East')
+    local textX = E.worldTree:AddText(Loca('West/East'))
         UI:Config(textX, {
             IDContext = 'awdawdawda',
             SameLine  = true
@@ -1423,7 +1697,7 @@ function MainTab(p)
 
 
 
-    E.orbitTree = p:AddCollapsingHeader('Character relative')
+    E.orbitTree = p:AddCollapsingHeader(Loca('Character relative'))
     E.orbitTree.DefaultOpen = Settings.openByDefaultMainChar
 
 
@@ -1442,7 +1716,7 @@ function MainTab(p)
 
 
 
-    local textCCW = E.orbitTree:AddText('Ccw/Cw')
+    local textCCW = E.orbitTree:AddText(Loca('Ccw/Cw'))
         UI:Config(textCCW, { SameLine = true })
 
 
@@ -1459,7 +1733,7 @@ function MainTab(p)
 
 
 
-    local textDU = E.orbitTree:AddText('Down/Up')
+    local textDU = E.orbitTree:AddText(Loca('Down/Up'))
         UI:Config(textDU, { SameLine = true })
 
 
@@ -1476,7 +1750,7 @@ function MainTab(p)
 
 
 
-    local textCF = E.orbitTree:AddText('Close/Far')
+    local textCF = E.orbitTree:AddText(Loca('Close/Far'))
         UI:Config(textCF, { SameLine = true })
 
 
@@ -1620,7 +1894,7 @@ function MainTab(p)
 
 
 
-    E.collapsRot = p:AddCollapsingHeader('Rotation')
+    E.collapsRot = p:AddCollapsingHeader(Loca('Rotation'))
     E.collapsRot.DefaultOpen = Settings.openByDefaultMainRot
 
 
@@ -1649,7 +1923,7 @@ function MainTab(p)
 
 
 
-    rotTiltReset = E.collapsRot:AddText('Pitch')
+    rotTiltReset = E.collapsRot:AddText(Loca('Pitch'))
         UI:Config(rotTiltReset, {
             IDContext = 'resetPitch',
             SameLine  = true
@@ -1714,7 +1988,7 @@ function MainTab(p)
 
 
 
-    rotYawReset = E.collapsRot:AddText('Yaw')
+    rotYawReset = E.collapsRot:AddText(Loca('Yaw'))
         UI:Config(rotYawReset, {
             IDContext = 'resetYaw',
             SameLine  = true
@@ -1737,12 +2011,12 @@ function MainTab(p)
 
 
     ---------------------------------------------------------
-    p:AddSeparatorText([[Position source]])
+    p:AddSeparatorText(Loca([[Position source]]))
     ---------------------------------------------------------
 
 
 
-    E.checkOriginSrc = p:AddCheckbox('Origin point')
+    E.checkOriginSrc = p:AddCheckbox(Loca('Origin point'))
         UI:Config(E.checkOriginSrc, {
             Disabled = false,
             OnChange = function(e)
@@ -1753,7 +2027,7 @@ function MainTab(p)
 
 
 
-    E.checkCutsceneSrc = p:AddCheckbox('Cutscene')
+    E.checkCutsceneSrc = p:AddCheckbox(Loca('Cutscene'))
         UI:Config(E.checkCutsceneSrc, {
             SameLine = true,
             Disabled = false,
@@ -1765,7 +2039,7 @@ function MainTab(p)
 
 
 
-    E.checkClientSrc = p:AddCheckbox('Client-side')
+    E.checkClientSrc = p:AddCheckbox(Loca('Client-side'))
         UI:Config(E.checkClientSrc, {
             SameLine = true,
             Disabled = false,
@@ -1778,7 +2052,7 @@ function MainTab(p)
 
 
     ---------------------------------------------------------
-    p:AddSeparatorText('Slider settings')
+    p:AddSeparatorText(Loca('Slider settings'))
     ---------------------------------------------------------
 
 
@@ -1799,7 +2073,7 @@ function MainTab(p)
 
 
 
-    E.modPosReset = p:AddButton('How fast pos sliders')
+    E.modPosReset = p:AddButton(Loca('How fast pos sliders'))
         UI:Config(E.modPosReset, {
             IDContext = 'MOdd',
             SameLine  = true,
@@ -1819,7 +2093,7 @@ function MainTab(p)
 
 
 
-    E.modRotReset = p:AddButton('How fast rot sliders')
+    E.modRotReset = p:AddButton(Loca('How fast rot sliders'))
         UI:Config(E.modRotReset, {
             IDContext = 'MOddRot',
             SameLine  = true,
@@ -1837,6 +2111,16 @@ end
 MCM.InsertModMenuTab('Lighty Lights', LLMCM, ModuleUUID)
 
 
+--[[
+xd = {}
+for k, v in pairs(Mods.LL2.E) do
+    if v.Label then
+        table.insert(xd, v.Label)
+    end
+end
+table.sort(xd)
+_D(xd)
+]]--
 
 Ext.RegisterConsoleCommand('lld', function (cmd, ...)
     DPrint('LightParametersClient-----------------------------')

@@ -6,7 +6,7 @@ function Origin2PointTab(p)
             OnClick = function(e)
                 if _GLL.pointUuid then return end
 
-                local Data = {Position = getSourcePositionCl()}
+                local Data = {Position = GetSourcePositionCl()}
 
                 Ch.CreateOriginPoint:RequestToServer(Data, function(Response)
                     _GLL.pointUuid = Response[1]

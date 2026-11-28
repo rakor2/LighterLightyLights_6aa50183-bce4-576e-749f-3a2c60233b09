@@ -1,4 +1,20 @@
 function Utils2Tab(p)
+
+    -- local dwd = p:AddDrag('xd', 0, 0, 100, 1)
+    -- dwd.Speed = 0.0001
+
+
+
+    -- local te = p:AddText('adj;a')
+
+    -- local inp = p:AddInputScalar('xdd', 10, 1, 2, 0, 0, 255)
+    -- inp.Step = 2
+    -- inp.OnChange = function(e)
+    --     te.Label = e.Value[1]
+    -- end
+
+
+
     local function isLightyLight(light)
         return light.Template and light.Template.Name:find('LLL_')
     end
@@ -293,6 +309,8 @@ function UsefulStatus(p)
     p:AddText('Click on a status to remove it')
 
     E.winStatuses = p:AddChildWindow('xd')
+    E.winStatuses:SetColor('ChildBg', Style.Colors.childBg)
+
     E.winStatuses.Size = {0, 400}
 
     E.btnGetCurrentStatuses = p:AddButton('Get current statuses')

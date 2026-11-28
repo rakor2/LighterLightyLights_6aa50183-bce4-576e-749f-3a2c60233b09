@@ -94,21 +94,9 @@ end
 
 local function ApplySavedTransform(dummy, dummyId)
     if not (_GLL.SavedTransforms and _GLL.SavedTransforms[dummyId] and E.checkAutoSave.Checked) then return end
-
     local ST = _GLL.SavedTransforms[dummyId]
-    -- local Pos   = {ST.pos[1],   ST.pos[2],   ST.pos[3]}
-    -- local Rot   = {ST.rot[1],   ST.rot[2],   ST.rot[3],   ST.rot[4]}
-    -- local Scale = {ST.scale[1], ST.scale[2], ST.scale[3]}
-
     Ext.Types.Unserialize(dummy.Visual.Visual.WorldTransform, ST)
     Ext.Types.Unserialize(dummy.DummyOriginalTransform.Transform, ST)
-
-    -- dummy.Visual.Visual.WorldTransform.Translate        = Pos
-    -- dummy.Visual.Visual.WorldTransform.RotationQuat     = Rot
-    -- dummy.Visual.Visual.WorldTransform.Scale            = Scale
-    -- dummy.DummyOriginalTransform.Transform.Translate    = Pos
-    -- dummy.DummyOriginalTransform.Transform.RotationQuat = Rot
-    -- dummy.DummyOriginalTransform.Transform.Scale        = Scale
 end
 
 
@@ -195,11 +183,37 @@ end
 
 
 
+-- Ext.Entity.OnCreate('PhotoModeSession', function(e)
+--     DPrint('LAKJDWBNAWKLJNd')
+--     OnTicks(4, function()
+--         Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext.Mode = 'Gameplay'
+--         _DS(Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext:GetAllProperties())
+--         DDump(Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext.Mode)
+--     end)
+-- end)
+
+
 function OnPhotoModeCreate()
     if gizmoLibError then return end
 
     DDebug('ENTERED PHOTOMODE')
     PM.DummyWidgets = {}
+
+    -- do --- Unlock camera controls during cutscenes
+    --     local Cameras = Ext.Entity.GetAllEntitiesWithComponent('PhotoModeCameraBehavior')
+
+    --     --- Safety first
+    --     if Cameras[1] then
+    --         local Camera = Cameras[1]
+
+    --         --- Safety second
+    --         if Camera and Camera.PhotoModeCameraBehavior and Camera.PhotoModeCameraBehavior.PhotoModeSession then
+    --             Camera.PhotoModeCameraBehavior.PhotoModeSession = 1
+    --         end
+    --     end
+    -- end
+
+
     AssignSoftBody(_C())
 
     GetHairSprings()
@@ -281,7 +295,7 @@ local function OnPhotoModeDestroy()
 
     local NotIn = {'Not in Photo Mode'}
     E.comboDummies.Options    = NotIn
-    E.cmbBoneDummies.Options = NotIn
+    E.cmbBoneDummies.Options  = NotIn
     E.comboDummies.SelectedIndex = 0
     E.cmbBoneDummies.SelectedIndex = 0
 
@@ -333,7 +347,7 @@ end)
 
 
 Ext.Entity.OnChange('CCState', function()
-    Helpers.Timer:OnTicks(200, function()
+    OnTicks(200, function()
         CharacterLightSetupState(Settings.lightSetupState)
     end)
 end)

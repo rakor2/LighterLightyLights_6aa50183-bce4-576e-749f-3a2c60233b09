@@ -45,7 +45,7 @@
                             <attribute id="Name" type="LSString" value="Lighty Lights Edited AnimationBlueprint For DaniMode" />
                             <attribute id="PublishHandle" type="uint64" value="0" />
                             <attribute id="UUID" type="guid" value="db9e1f89-64f0-3288-0437-89932ee25e93" />
-                            <attribute id="Version64" type="int64" value="36028797018963969" />
+                            <attribute id="Version64" type="int64" value="36169545244737536" />
                         </node>
                     </children>
                 </node>
@@ -64,7 +64,7 @@
                     <attribute id="PublishHandle" type="uint64" value="0" />
                     <attribute id="StartupLevelName" type="FixedString" value="" />
                     <attribute id="UUID" type="FixedString" value="6aa50183-bce4-576e-749f-3a2c60233b09" />
-                    <attribute id="Version64" type="int64" value="38139876524163073" />
+                    <attribute id="Version64" type="int64" value="38280603275100160" />
                     <children>
                         <node id="PublishVersion">
                             <attribute id="Version64" type="int64" value="144255927717549775" />

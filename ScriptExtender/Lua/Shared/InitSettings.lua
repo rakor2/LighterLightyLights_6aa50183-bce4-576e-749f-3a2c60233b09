@@ -37,6 +37,8 @@ Settings:AddDefaultSettings({
     {'cameraOffset',            0.002},
     {'lightCreateDelay',        0},
     {'showFloats',              false},
+    {'showDualPane',            true},
+    {'showOld',                 false},
     {'orbitHeightOffset',       1.3},
     {'autoOpenToolbar',         true},
     {'fadeableDistance',        5000},
@@ -46,6 +48,7 @@ Settings:AddDefaultSettings({
     {'degenExtendedScriptExtender', false},
     {'allowMirror',             true},
     {'devel',                   false},
+    {'allBones',                false},
 })
 Settings:Initialize()
 

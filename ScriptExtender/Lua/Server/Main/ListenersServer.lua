@@ -11,9 +11,35 @@ end)
 
 
 
+Ch.PlayAnimation:SetHandler(function(Data)
+    Osi.PlayLoopingAnimation(Data, '', '555f55c9-860d-4e5d-85ac-ceae8b1dde6e', '', '','','', '')
+end)
+
+
+
+Ch.GetDaggers:SetHandler(function(Data)
+    local character = _C().Uuid.EntityUuid
+    Osi.TemplateAddTo('bfadc906-02cd-442f-beff-04d5a40543fe', character, 1)
+    Osi.TemplateAddTo('bfadc906-02cd-442f-beff-04d5a40543fe', character, 1)
+end)
+
+
+
+Ch.RemoveSurface:SetHandler(function()
+    for k, v in pairs(Ext.Entity.GetAllEntitiesWithComponent('ServerSurface')) do
+        if v.ServerSurface.Surface.Type == 'Blood' then
+            v.ServerSurface.Surface.Meta.LifeTime = 0
+        end
+    end
+end)
+
+
+
 Ch.DisableCrowd:SetHandler(function(data)
     Settings.disableCrowd = data
 end)
+
+
 
 Ext.Events.GameStateChanged:Subscribe(function(e)
     if Settings.disableCrowd then
@@ -76,3 +102,12 @@ end)
 
 
 
+-- BGO_Main_A
+-- CRE_Main_A
+-- CTY_Main_A
+-- END_Main
+-- EPI_Main_A
+-- INT_Main_A
+-- IRN_Main_A
+-- SCL_Main_A
+-- WLD_Main_A
