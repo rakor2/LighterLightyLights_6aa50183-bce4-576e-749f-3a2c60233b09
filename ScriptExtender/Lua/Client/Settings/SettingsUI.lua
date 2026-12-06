@@ -593,6 +593,17 @@ Needs savefile reload or reset in the console]])
 
 
 
+    E.sliBzUpdate = p:AddSliderInt('Bone Zone bones joints update rate', 10, 1, 20)
+        UI:Config(E.sliBzUpdate, {
+            Value = {Settings.bzTickInterval, 0,0,0},
+            OnChange = function(e)
+                Settings.bzTickInterval = e.Value[1]
+                Settings:Save()
+            end
+        })
+
+
+
     E.btnResetDummies = p:AddButton('Reset dummies')
         UI:Config(E.btnResetDummies, {
             OnClick = function(e)

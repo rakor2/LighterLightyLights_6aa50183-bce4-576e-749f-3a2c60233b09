@@ -193,35 +193,161 @@ end
 -- end)
 
 
+
+
+local RacesBodiesSoftBodyMap = {
+    ['ELF_F'] = 'b4ca3561-5ba1-ff85-c5b7-5264be36ef5e', -- elf f
+    ['ELF_FS'] = 'b7b91cad-ec64-ea16-0d2b-2d2f99ffbfb9', -- elf f
+
+    ['ELF_M'] = 'a973acc9-ee37-2196-2211-7370ee7c251e', -- elf m
+    ['ELF_MS'] = '14801e95-c925-7dbc-826b-93405ba6798e', -- elf m
+
+    ['HEL_F'] = 'b4ca3561-5ba1-ff85-c5b7-5264be36ef5e', -- half elf f
+    ['HEL_FS'] = 'b7b91cad-ec64-ea16-0d2b-2d2f99ffbfb9', -- half elf f
+
+    ['HEL_M'] = 'a973acc9-ee37-2196-2211-7370ee7c251e', -- half elf m
+    ['HEL_MS'] = '14801e95-c925-7dbc-826b-93405ba6798e', -- half elf m
+
+    ['HUM_F'] = 'b4ca3561-5ba1-ff85-c5b7-5264be36ef5e', -- human f
+    ['HUM_FS'] = 'b7b91cad-ec64-ea16-0d2b-2d2f99ffbfb9', -- human f
+
+    ['HUM_M'] = 'a973acc9-ee37-2196-2211-7370ee7c251e', -- human m
+    ['HUM_MS'] = '14801e95-c925-7dbc-826b-93405ba6798e', -- human m
+
+    ['TIF_F'] = 'b4ca3561-5ba1-ff85-c5b7-5264be36ef5e', -- tif f
+    ['TIF_FS'] = 'b7b91cad-ec64-ea16-0d2b-2d2f99ffbfb9', -- tif f
+
+    ['TIF_M'] = 'a973acc9-ee37-2196-2211-7370ee7c251e', -- tif m
+    ['TIF_MS'] = '14801e95-c925-7dbc-826b-93405ba6798e', -- tif m
+
+    ['GTY_F'] = '019dba78-00bd-b512-8e6b-ae377cee9237', -- gith f
+    ['GTY_M'] = '8662c0ed-2249-0e15-0961-9ce4d6d8da8f', -- gith m
+
+    ['DWR_F'] = '72e92b53-f661-62a0-7fa0-245c1541a898', -- dwarf f
+    ['DWR_M'] = '8662c0ed-2249-0e15-0961-9ce4d6d8da8f', -- dwarf m
+
+    ['GNO_F'] = '72e92b53-f661-62a0-7fa0-245c1541a898', -- gnome f
+    ['GNO_M'] = '8662c0ed-2249-0e15-0961-9ce4d6d8da8f', -- gnome m
+
+    ['DGB_F'] = '24dd4241-a752-25c1-3532-49d466a3bedb', -- dgb f
+    ['DGB_M'] = '310c4176-8fb5-5382-8a70-92935cc82f6f', -- dgb m
+
+    ['HRC_F'] = 'b7b91cad-ec64-ea16-0d2b-2d2f99ffbfb9', -- orc f
+    ['HRC_M'] = '14801e95-c925-7dbc-826b-93405ba6798e', -- orc m
+
+
+    ['MFL_M'] = '7f2c1205-e5ee-83cd-85db-0271da172928', -- mfl
+    ['MFLP'] = 'b7724b79-4bba-5aba-1869-ff6e56201594', -- mflp (gty m)
+
+    -- Drow shared with ELF
+    -- Duergar shared with DWR
+    -- Fem brainer shared with GTY M
+
+    -- ['TIF_F_Tail'] = '71a5a2b9-2d5e-b917-b8e2-037284941e10',
+
+
+}
+
+
+
+local function SkeletonBase(path)
+    return path and path:match('([^/]+)_Base')
+end
+
+
+
+local function Race(base)
+    return base and (base:match('^(MFLP)') or base:match('^([^_]+_[^_]+)'))
+end
+
+
+function AssignSoftBody(entity)
+    if not HasVisual(entity) then return end
+
+    local visual = entity.Visual.Visual
+    local slots = visual.SkeletonSlots
+    local attachments = visual.Attachments
+    if not slots or not slots[1] or not attachments then return end
+
+    local bodyBase = SkeletonBase(slots[1].Skeleton.SkeletonContent.Name)
+    local bodySoftId = RacesBodiesSoftBodyMap[Race(bodyBase)]
+    if not bodySoftId then return end
+
+    for k, att in pairs(attachments) do
+        local attSlot = att.Visual and att.Visual.SkeletonSlots and att.Visual.SkeletonSlots[1]
+        local attSkeleton = attSlot and attSlot.Skeleton.SkeletonContent
+        local attBase = attSkeleton and SkeletonBase(attSkeleton.Name)
+
+        local softId = RacesBodiesSoftBodyMap[attBase] or bodySoftId
+
+        if k == 1 or (attBase and attBase == bodyBase) then
+            att.Visual.VisualResource.SoftbodyResourceID = softId
+        elseif attBase and RacesBodiesSoftBodyMap[attBase] then
+            att.Visual.VisualResource.SoftbodyResourceID = RacesBodiesSoftBodyMap[attBase]
+        end
+    end
+end
+
+
+-- function AssignSoftBody2(entity)
+--     -- if HasVisual(entity) then
+--         local Names = GetSkeletonNames(entity)
+--         entity.Visual.Visual.Attachments[1].Visual.VisualResource.SoftbodyResourceID = RacesBodiesSoftBodyMap[]
+--         -- entity.Visual.Visual.Attachments[1].Visual.VisualResource.SoftbodyResourceID = '0c36a889-a3bd-6ebb-1137-e6ebb6acc6f2'
+--     -- end
+
+--     for k, v in pairs(entity.Visual.Visual.Attachments) do
+--         local Skeleton = v.Visual.SkeletonSlots and v.Visual.SkeletonSlots[1] and v.Visual.SkeletonSlots[1].Skeleton
+--         local name = Skeleton.SkeletonContent.Name
+--     end
+-- end
+
+
+
+DefaultSoftBodyUuid = {}
+
+function DoSomePhysiscsBS(assign)
+    local Origins = GetOrigins()
+    for k, origing in pairs(Origins) do
+        if HasVisual(origing) then
+            local x = Ext.Types.Serialize(origing.CharacterCreationAppearance.Visuals)
+
+            if assign then
+                DefaultSoftBodyUuid[origing.Uuid.EntityUuid] = origing.Visual.Visual.Attachments[1].Visual.VisualResource.SoftbodyResourceID
+                AssignSoftBody(origing)
+                table.insert(x, 'a8ed2d1f-4719-42fb-bc8a-080e6e58bfc0')
+            else
+                for i = #x, 1, -1 do
+                    if x[i] == 'a8ed2d1f-4719-42fb-bc8a-080e6e58bfc0' then
+                        table.remove(x, i)
+                    end
+                end
+                origing.Visual.Visual.Attachments[1].Visual.VisualResource.SoftbodyResourceID = DefaultSoftBodyUuid[origing.Uuid.EntityUuid]
+            end
+
+            Ext.Types.Unserialize(origing.CharacterCreationAppearance.Visuals, x)
+            -- DDump(v.CharacterCreationAppearance.Visuals)
+            -- DDump(DefaultSoftBodyUuid)
+        end
+    end
+end
+
+
+-- a8ed2d1f-4719-42fb-bc8a-080e6e58bfc0
+
 function OnPhotoModeCreate()
     if gizmoLibError then return end
 
     DDebug('ENTERED PHOTOMODE')
     PM.DummyWidgets = {}
 
-    -- do --- Unlock camera controls during cutscenes
-    --     local Cameras = Ext.Entity.GetAllEntitiesWithComponent('PhotoModeCameraBehavior')
-
-    --     --- Safety first
-    --     if Cameras[1] then
-    --         local Camera = Cameras[1]
-
-    --         --- Safety second
-    --         if Camera and Camera.PhotoModeCameraBehavior and Camera.PhotoModeCameraBehavior.PhotoModeSession then
-    --             Camera.PhotoModeCameraBehavior.PhotoModeSession = 1
-    --         end
-    --     end
-    -- end
-
-
-    AssignSoftBody(_C())
-
+    DoSomePhysiscsBS(true)
     GetHairSprings()
     if E.checkAutoHair  and E.checkAutoHair.Checked  then DisableHairPhysics()  else EnableHairPhysics()  end
     if E.checkAutoTail  and E.checkAutoTail.Checked  then DisableTailPhysics()  else EnableTailPhysics()  end
     if E.checkAutoTent  and E.checkAutoTent.Checked  then DisableTentPhysics()  else EnableTentPhysics()  end
     if E.checkAutoWings and E.checkAutoWings.Checked then DisableWingsPhysics() else EnableWingsPhysics() end
-    if E.checkAutoDick  and E.checkAutoDick.Checked  then DisableDickPhysics()  else EnableDickPhysics()  end
+    -- if E.checkAutoDick  and E.checkAutoDick.Checked  then DisableDickPhysics()  else EnableDickPhysics()  end
 
     Helpers.Timer:OnTicks(Settings.pmInitDelay[1], function()
         DDebug('PHOTOMODE BS START')
@@ -287,7 +413,9 @@ local function OnPhotoModeDestroy()
 
     if gizmoLibError then return end
     if E.checkAutoTail.Checked then EnableTailPhysics() end
-    -- if E.checkAutoHair.Checked then EnableHairPhysics() end
+
+    DoSomePhysiscsBS(false)
+
 
     _GLL.States.inPhotoMode = false
     _GLL.DummyNameMap       = nil
@@ -322,13 +450,16 @@ local function OnPhotoModeDestroy()
 
         _GLL.gizmo:SetActive(false)
         _GLL.gizmo:Clear()
+
+        DeleteJoint()
+        E.checkBoneGizmo.Checked = false
+        E.checkSwitchMode2.Checked = false
+        wSelectedBone.Visible = false
+        _GLL.boneGizmo:SetActive(false)
     end
 
     E.checkPause.Checked = false
     _GLL.pauseEntity = nil
-
-    -- JointLoopStop()
-    -- DeleteJoint()
 end
 
 

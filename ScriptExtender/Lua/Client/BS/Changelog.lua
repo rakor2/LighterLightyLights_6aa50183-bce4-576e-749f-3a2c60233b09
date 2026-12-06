@@ -1,5 +1,20 @@
-Changelog.currentVersion = '1.16.3.0'
+Changelog.currentVersion = '1.17.0.3'
 Changelog.ChangelogText = {
+    {
+        version = '1.17.0',
+        Text = {
+            [[ BONE ZONE:]],
+            [[     Requires latest Mazzle's Manipulator (GizmoLib)]],
+            [[     Requires latest Mazzle's Manipulator (GizmoLib)]],
+            [[     Requires latest Mazzle's Manipulator (GizmoLib)]],
+            [[     Added bone gizmo;
+        A how to located in the tab.
+        Supported body types: all the main races, brain eaters as well.
+        Attachments are not suppported due to [REDACTED] (maybe I'll find a jank, but I'm done for now).
+        As a side effect for boides having better collisions, hair and other attachments with physics
+can interact with arms and other parts (useless anyway).]],
+        }
+    },
     {
         version = '1.16.3',
         Text = {

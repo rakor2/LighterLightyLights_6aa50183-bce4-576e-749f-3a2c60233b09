@@ -22,6 +22,11 @@ function UpdateDummyCombo(e)
             E.checkAddTarget[dummyId].Checked = true
 
             -- API.SetActive(false, API._activeEditor)
+
+            if _GLL.gizmo.Destroyed then
+                _GLL.gizmo = API.CreateManipulator()
+            end
+
             _GLL.gizmo:SetActive(true)
             _GLL.gizmo:Select({_GLL.DummyNameMap[dummyId].Dummy.Entity})
         end
@@ -37,6 +42,22 @@ function UpdateDummyCombo(e)
         SetHighlightColor(PM.DummyWidgets[dummyId].Window)
 
     end
+
+
+    if E.checkBoneGizmo.Checked then
+        DeleteJoint()
+        JointLoopOnce(getSelectedDummy())
+
+        if _GLL.States.boneMode then
+            _GLL.gizmo:SetActive(false)
+            _GLL.boneGizmo:SetActive(true)
+            _GLL.boneGizmo:SetSpace('Local')
+        else
+            _GLL.boneGizmo:SetActive(false)
+            _GLL.gizmo:SetActive(true)
+        end
+    end
+
 end
 
 

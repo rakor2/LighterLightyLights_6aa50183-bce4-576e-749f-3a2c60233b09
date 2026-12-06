@@ -38,8 +38,41 @@ end
 
 
 
-
 function BoneZoneTab(p)
+
+    function CreateSelectedBonesPopup(boneName)
+        local boneName = boneName or 'None'
+        wSelectedBone =  Ext.IMGUI.NewWindow('Selected bone')
+        wSelectedBone.Visible = false
+        ApplyStyle(wSelectedBone, StyleSettings.selectedStyle)
+        local p = wSelectedBone
+        local ViewportSize = Ext.IMGUI.GetViewportSize()
+        p:SetPos({ViewportSize[1] / 2, ViewportSize[2] / 2 - 500})
+        p.NoDecoration = true
+
+        E.txtSelectedBone = p:AddText(boneName)
+        wSelectedBone.AlwaysAutoResize = true
+
+        E.checkSwitchMode2 = p:AddCheckbox('Bone Gizmo mode')
+            UI:Config(E.checkSwitchMode2, {
+                Checked = _GLL.States.boneMode,
+                OnChange = function(e)
+                    if e.Checked then
+                        _GLL.gizmo:SetActive(false)
+                        _GLL.boneGizmo:SetActive(true)
+                    else
+                        _GLL.boneGizmo:SetActive(false)
+                        _GLL.gizmo:SetActive(true)
+                    end
+                    _GLL.States.boneMode = e.Checked
+                end
+            })
+
+    end
+    CreateSelectedBonesPopup()
+
+
+
     local txtBone = p:AddSeparatorText('Boning tab')
     _GLL.States.bonesUnlocked = false
 
@@ -201,6 +234,236 @@ You can find all races and body types on the BG3 Community Wiki:
 
 
 
+    E.btnQuickSave = p:AddButton('QuickSave|Shift+S')
+        UI:Config(E.btnQuickSave, {
+            OnClick = function()
+                BZ.QuickSave()
+            end
+        })
+
+
+    p:AddDummy(0, 20)
+    p:AddSeparatorText('Bone gizmo')
+
+    local collapse = p:AddCollapsingHeader('How to use')
+    local xdddddd = collapse:AddText([[
+0. Requires latest Mazzle's Manipulator (GizmoLib)
+1. Select a hotkey for Select bone in MCM (I have LMB).
+1.5 Since GizmoLib/Realm Builder also use LMB, I rebound them to Alt + LMB
+2. Enable bone gizmo.
+3. Hover over needed joint.
+4. Press your hotkey to select the bone.
+5. Rotate and move the gizmo.
+
+A small popup appears when you enable bone gizmo.
+It has Bone gizmo mode checkbox to switch between moving characters
+and controlling bones. You can't have both at the same time.
+
+Supported body types: all the main races and brainers
+Attachments are not suppported due to.
+
+There's IK and stuff, I believe in you guys, you got it! Good luck!]])
+
+
+
+    E.checkBoneGizmo = p:AddCheckbox('Enable bone gizmo')
+        UI:Config(E.checkBoneGizmo, {
+            SameLine = false,
+            OnChange = function(e)
+                if not _GLL.States.inPhotoMode and not _GLL.boneGizmo then e.Checked = false return end
+
+                _GLL.States.boneMode = true
+
+                wSelectedBone.Visible = e.Checked
+
+                if e.Checked then
+                    JointLoopOnce(getSelectedDummy())
+                    _GLL.gizmo:SetActive(false)
+                    _GLL.boneGizmo:SetActive(true)
+                    _GLL.boneGizmo:SetSpace('Local')
+                    _GLL.boneGizmo:SetMode('Rotate')
+                    _GLL.States.gizmoMode = 'Rotate'
+                else
+                    DeleteJoint()
+                    _GLL.gizmo:SetActive(true)
+                    _GLL.boneGizmo:SetActive(false)
+                end
+
+                E.checkSwitchMode2.Checked = e.Checked
+            end
+        })
+
+
+    p:AddSeparator('')
+
+
+    _GLL.States.boneIKEnabled = true
+
+    E.checkBoneIK = p:AddCheckbox('IK for Wrists and Ankles [recommended to keep it on]')
+        E.checkBoneIK.Checked = true
+            UI:Config(E.checkBoneIK, {
+                SameLine = false,
+                OnChange = function(e)
+                    _GLL.States.bzLockWrist     = e.Checked
+                    _GLL.States.bzLockAnkle     = e.Checked
+                    _GLL.States.bzLockRoot      = e.Checked
+                    _GLL.States.bzLockRoot      = e.Checked
+                    _GLL.States.bzRootMoveLegs  = e.Checked
+                    _GLL.States.boneIKEnabled   = e.Checked
+
+                    E.checkLockWrist.Checked    = e.Checked
+                    E.checkLockRoot.Checked     = e.Checked
+                    E.checkLockAnkle.Checked    = e.Checked
+                    E.checkLockRoot.Checked     = e.Checked
+                    E.checkRootMoveLegs.Checked = e.Checked
+                end
+            })
+
+    p:AddSeparator('')
+
+
+    E.checkFingerHandles = p:AddCheckbox([[Finger "IK" controls above hands (keep toggling until it's above hands)]])
+        UI:Config(E.checkFingerHandles, {
+            SameLine = false,
+            OnChange = function(e)
+                _GLL.States.fingerHandles = e.Checked
+                if E.checkBoneGizmo.Checked then
+                    DeleteJoint()
+                    JointLoopOnce(getSelectedDummy())
+                end
+            end,
+        })
+
+    p:AddText([[Y (green) controls bending, X (red) (sometimes Z (blue) controls side rotation)]])
+
+    p:AddSeparator('')
+
+    _GLL.States.bzLockWrist = true
+
+    E.checkLockWrist = p:AddCheckbox('Lock hands')
+        UI:Config(E.checkLockWrist, {
+            Checked = _GLL.States.bzLockWrist,
+            OnChange = function(e) _GLL.States.bzLockWrist = e.Checked end,
+        })
+
+
+
+    _GLL.States.bzLockAnkle = true
+
+    E.checkLockAnkle = p:AddCheckbox('Lock feet')
+        UI:Config(E.checkLockAnkle, {
+            SameLine = true,
+            Checked = _GLL.States.bzLockAnkle,
+            OnChange = function(e) _GLL.States.bzLockAnkle = e.Checked end,
+        })
+
+
+    p:AddText([[Unlocked means that if you rotate for example shoulder/hip upwards,
+hand/foot will rotate with the whole arm. If it's locked, hand/foot will stay at its position]])
+
+
+
+    p:AddSeparator('')
+
+
+
+    _GLL.States.bzLockRoot = true
+
+    E.checkLockRoot = p:AddCheckbox('Lock root')
+        UI:Config(E.checkLockRoot, {
+            Checked = _GLL.States.bzLockRoot,
+            OnChange = function(e) _GLL.States.bzLockRoot = e.Checked end,
+        })
+
+
+    p:AddText([[Locked root means that root bone will rotate on its own,
+and won't rotate whole character]])
+
+    p:AddSeparator('')
+
+
+    _GLL.States.bzRootMoveLegs = false
+
+
+    E.checkRootMoveLegs = p:AddCheckbox('Lock legs')
+        UI:Config(E.checkRootMoveLegs, {
+            Checked = _GLL.States.bzRootMoveLegs,
+            OnChange = function(e) _GLL.States.bzRootMoveLegs = e.Checked end,
+        })
+
+
+    p:AddText([[Locked legs means that when you move root,
+legs will bend and stick to the "ground".
+Not recommended to use for duo or more poses that you will use in the future,
+because you won't be able to snap them easily. (Because you need root
+to rotate and move whole character)
+Either don't use, or use for solo purposes]])
+
+
+
+    p:AddSeparator('')
+
+    _GLL.States.boneIKRotationEnabled = true
+
+
+    -- E.checkBoneIKRotation = p:AddCheckbox('IK rotation')
+    -- E.checkBoneIKRotation.Checked = true
+    -- UI:Config(E.checkBoneIKRotation, {
+    --     SameLine = false,
+    --     OnChange = function(e)
+    --         _GLL.States.boneIKRotationEnabled = e.Checked
+    --     end
+    -- })
+
+
+    E.slJointScale = p:AddSlider('Joint scale', Settings.jointScale, 0.01, 0.4)
+        UI:Config(E.slJointScale, {
+            Value = {Settings.jointScale, 0,0,0},
+            OnChange = function(e)
+                Settings.jointScale = e.Value[1]
+                Settings:Save()
+            end
+        })
+
+
+
+    E.slHandleUP = p:AddDrag([[Finger IK joints distance above hands]], 0.1, 0.01, 1)
+        UI:Config(E.slHandleUP, {
+            -- Value = {Settings.jointScale, 0,0,0},
+            OnChange = function(e)
+                FINGER_HANDLE_UP = e.Value[1]
+                -- Settings:Save()
+            end
+        })
+
+
+     E.slHandleStep = p:AddDrag([[Finger IK joints distance between joints]], 0.1, 0.01, 1)
+        UI:Config(E.slHandleStep, {
+            -- Value = {Settings.jointScale, 0,0,0},
+            OnChange = function(e)
+                FINGER_HANDLE_STEP = e.Value[1]
+                -- Settings:Save()
+            end
+        })
+
+
+     E.slBackOffst = p:AddDrag([[Finger IK joints positions along arm]], 0.1, -1, 1)
+        UI:Config(E.slBackOffst, {
+            -- Value = {Settings.jointScale, 0,0,0},
+            OnChange = function(e)
+                BACK_OFFSET = e.Value[1]
+                -- Settings:Save()
+            end
+        })
+
+
+    p:AddSeparator('')
+
+
+    E.btnStuckJoints = p:AddButton('Delete stuck joints')
+    E.btnStuckJoints.OnClick = function() Ch.DeleteJoints:SendToServer('all') end
+
+
     _GLL.States.bzSymmetry = false
 
     E.checkSymm = p:AddCheckbox('Symmetry|Alt+F')
@@ -218,35 +481,6 @@ You can find all races and body types on the BG3 Community Wiki:
             end
         })
 
-
-    E.btnQuickSave = p:AddButton('QuickSave|Shift+S')
-        UI:Config(E.btnQuickSave, {
-            OnClick = function()
-                BZ.QuickSave()
-            end
-        })
-
-    -- E.checkBoneGizmo = p:AddCheckbox('Enable bone gizmo')
-    --     UI:Config(E.checkBoneGizmo, {
-    --         SameLine = false,
-    --         OnChange = function(e)
-    --             if not _GLL.States.inPhotoMode then e.Checked = false return end
-
-    --             if e.Checked then
-    --                 JointLoopOnce(getSelectedDummy())
-    --                 _GLL.gizmo:SetActive(false)
-    --                 _GLL.boneGizmo:SetActive(true)
-    --                 _GLL.boneGizmo:SetSpace('Local')
-
-    --             else
-    --                 -- JointLoopStop()
-    --                 DeleteJoint()
-    --                 _GLL.gizmo:SetActive(true)
-    --                 _GLL.boneGizmo:SetActive(false)
-    --             end
-    --         end
-    --     })
-
     bns = p:AddGroup('Bones')
 
 
@@ -263,6 +497,9 @@ You can find all races and body types on the BG3 Community Wiki:
     E.btnClearSearchBones.OnClick = function() E.inputSearchBones.Text = ''; FilterBones(E.inputSearchBones.Text) end
 
 
+
+
+
     E.btnPose       = {}
     E.btnX2         = {}
     E.btnUpd        = {}
@@ -272,6 +509,7 @@ You can find all races and body types on the BG3 Community Wiki:
     E.collapseGroup = {}
     E.treeCategory  = {}
     E.collapseBone  = {}
+    E.btnSelectBone = {}
     E.treeTrans     = {}
     E.treeRot       = {}
     E.treeScale     = {}

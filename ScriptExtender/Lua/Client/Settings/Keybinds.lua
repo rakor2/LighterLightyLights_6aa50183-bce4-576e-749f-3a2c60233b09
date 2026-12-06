@@ -89,11 +89,11 @@ local keybindings = {
 
     ll_select_item_off = function() SelectItemAsAttachable('Off') end,
 
-    -- ll_select_bone = function() GizmoSelect() end,
+    ll_select_bone = function() GizmoSelect() end,
 
-    -- ll_cycle_bone_gizmo = function() GizmoCycleMode() end,
+    ll_cycle_bone_gizmo = function() GizmoCycleMode() end,
 
-    -- ll_add_bone = function() AddBoneToSelection() end,
+    ll_add_bone = function() AddBoneToSelection() end,
 
     ll_hide_window = function() xd() end,
 

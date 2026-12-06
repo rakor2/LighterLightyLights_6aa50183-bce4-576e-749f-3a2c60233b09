@@ -294,11 +294,7 @@ function SetValueToVarAndTableIt(varName, value, type)
     end
 
     SetValueToGenomeVariable(entity, varName, newValue)
-    _GLL.States.bzLastModifiedVar = varName
-
-
-
-
+    -- _GLL.States.bzLastModifiedVar = varName
 end
 
 
@@ -380,14 +376,6 @@ end
 
 
 function AddVarNameToPoseValues(characterUuid, varName)
-    -- if not _GLL.PoseValues then DPrint('no _GLL.PoseValues') end
-    -- if not _GLL.PoseValues[characterUuid] then DPrint('no _GLL.PoseValues[characterUuid]') end
-    -- if not _GLL.PoseValues[characterUuid][varName] then DPrint('no _GLL.PoseValues[characterUuid][varName]') end
-
-    -- if _GLL.PoseValues[characterUuid][varName] then return end
-
-    -- DPrint('No default values, populating')
-
     EnsureTable(_GLL.PoseValues, characterUuid, varName)
     if not _GLL.PoseValues[characterUuid][varName]['HumanValue'] then
         if varName:find('_Scale') then
@@ -676,7 +664,7 @@ end
 
 
 
-local function getBoneSide(boneName)
+function getBoneSide(boneName)
     if boneName:match('_L$') or boneName:match('_[Ll]$') or boneName:match('^.*_[Ll]_') or boneName:match('[_%-]l[_%-]') then
         return 'L'
     elseif boneName:match('_R$') or boneName:match('_[Rr]$') or boneName:match('^.*_[Rr]_') or boneName:match('[_%-]r[_%-]') then
@@ -818,7 +806,7 @@ function createBoneSlider(parent, boneName, axis)
 
                 _GLL.PoseValues[characterUuid][varName]['Quats'] = newQuat
                 SetValueToGenomeVariable(getSelectedDummy(), varName, newQuat)
-                _GLL.States.bzLastModifiedVar = varName
+                -- _GLL.States.bzLastModifiedVar = varName
 
                 if _GLL.States.bzSymmetry then
                     SetSymmetry(characterUuid, varName, Config.index, e.Value[1])
@@ -864,6 +852,13 @@ function CreateControls2(boneGroupName, boneCategory, boneName)
 
     E.collapseBone[boneName] = E.treeCategory[catKey]:AddCollapsingHeader(boneName)
 
+    E.btnSelectBone[boneName] = E.collapseBone[boneName]:AddButton('Select for gizmo')
+        UI:Config(E.btnSelectBone[boneName], {
+            OnClick = function()
+                GizmoSelect(BoneNameJointUuidMap[boneName])
+            end
+        })
+
     for transformType, Axes in pairs(AxesNames) do
         local tree = E.collapseBone[boneName]:AddTree(transformType)
         if transformType == 'Rotation' or (transformType == 'Translate' and boneName:find('lip')) then tree.DefaultOpen = true end
@@ -873,21 +868,6 @@ function CreateControls2(boneGroupName, boneCategory, boneName)
             local slider, varName, axisName, axisIndex = createBoneSlider(tree, boneName, axis)
             local step = varName:find('_Rot') and PRECISE_ROT or PRECOSE_TRANS_SCALE
             local defaultValue = varName:find('_Scale') and 1 or 0
-
-            -- createStepButtons(tree, slider, function(direction)
-            --     local characterUuid = getSelectedDummyOwnerUuid()
-            --     local Value = _GLL.PoseValues[characterUuid][varName]['HumanValue']
-
-            --     Value[axisIndex] = Value[axisIndex] + step * direction
-            --     slider.Value = {Value[axisIndex], 0, 0, 0}
-
-
-            --     SetValueToVarAndTableIt(varName, {Value[1], Value[2], Value[3]})
-
-            --     if _GLL.States.bzSymmetry then
-            --         SetSymmetry(characterUuid, varName, axisIndex, Value[axisIndex])
-            --     end
-            -- end)
 
             createResetButton(tree, slider, function()
                 local characterUuid = getSelectedDummyOwnerUuid()
@@ -1039,6 +1019,7 @@ function ResetBoneZoneTab()
     E.collapseGroup    = nil
     E.treeCategory     = nil
     E.collapseBone     = nil
+    E.btnSelectBone    = nil
 
     E.treeTrans        = nil
     E.treeRot          = nil
@@ -1387,7 +1368,12 @@ For example you have !1a_Generated/DaniSexGoddes/Mods/DaniSexGoddes/meta.lsx,
 in LSLib choose first DaniSexGoddes folder or
 in Multitool drag and drop first DaniSexGoddes folder as well.
 Share the pak if LSLib or archive if Multitool.
-Paks have to be placed below Lighty Lights.]])
+Paks have to be placed below Lighty Lights.
+
+You can't have your local and shared poses at the same time.
+Pose manager prevents duplicated poses.
+To test your pak, you need to comment out or temporary remove
+your poses in _POSE_LIST.json in \LightyLights\Poses\)]])
         end
     )
 

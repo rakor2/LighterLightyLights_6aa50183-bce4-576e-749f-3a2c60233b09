@@ -320,48 +320,49 @@
                 "BlockIfLevelNotStarted": true
               },
             },
-            // {
-            //   "Id": "ll_select_bone",
-            //   "Name": "Select bone [Do not use]",
-            //   "Type": "keybinding_v2",
-            //   "Default": {
-            //     "Keyboard": {
-            //       "Key": "",
-            //       "ModifierKeys": [""]
-            //     }
-            //   },
-            //   "Options": {
-            //     "BlockIfLevelNotStarted": true
-            //   },
-            // },
-            // {
-            //   "Id": "ll_cycle_bone_gizmo",
-            //   "Name": "Cycle bone gizmo mode [Do not use]",
-            //   "Type": "keybinding_v2",
-            //   "Default": {
-            //     "Keyboard": {
-            //       "Key": "",
-            //       "ModifierKeys": [""]
-            //     }
-            //   },
-            //   "Options": {
-            //     "BlockIfLevelNotStarted": true
-            //   },
-            // },
-            // {
-            //   "Id": "ll_add_bone",
-            //   "Name": "Add bone to selection [Do not use]",
-            //   "Type": "keybinding_v2",
-            //   "Default": {
-            //     "Keyboard": {
-            //       "Key": "",
-            //       "ModifierKeys": [""]
-            //     }
-            //   },
-            //   "Options": {
-            //     "BlockIfLevelNotStarted": true
-            //   }
-            // },
+            {
+              "Id": "ll_select_bone",
+              "Name": "Select bone [Do not use]",
+              "Type": "keybinding_v2",
+              "Default": {
+                "Keyboard": {
+                  "Key": "",
+                  "ModifierKeys": [""]
+                }
+              },
+              "Options": {
+                "PreventAction": false,
+                "BlockIfLevelNotStarted": true
+              },
+            },
+            {
+              "Id": "ll_cycle_bone_gizmo",
+              "Name": "Cycle bone gizmo mode [Do not use]",
+              "Type": "keybinding_v2",
+              "Default": {
+                "Keyboard": {
+                  "Key": "",
+                  "ModifierKeys": [""]
+                }
+              },
+              "Options": {
+                "BlockIfLevelNotStarted": true
+              },
+            },
+            {
+              "Id": "ll_add_bone",
+              "Name": "Add bone to selection [Do not use]",
+              "Type": "keybinding_v2",
+              "Default": {
+                "Keyboard": {
+                  "Key": "",
+                  "ModifierKeys": [""]
+                }
+              },
+              "Options": {
+                "BlockIfLevelNotStarted": true
+              }
+            },
             {
               "Id": "ll_hide_window",
               "Name": "Hides window",

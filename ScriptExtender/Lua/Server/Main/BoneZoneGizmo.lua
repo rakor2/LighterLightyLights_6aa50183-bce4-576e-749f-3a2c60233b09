@@ -4,12 +4,23 @@ local JOINT_TEMPLATE_CAPSULE = 'c8bf9d2a-533e-4531-b91c-fedda5972599'
 
 Joints = {}
 
+
+function SetScale()
+	for k, joitUuid in pairs(Joints) do
+		local jointEnt = Ext.Entity.Get(joitUuid)
+		jointEnt.GameObjectVisual.Scale = 0.6
+		jointEnt:Replicate('GameObjectVisual')
+	end
+end
+
+
+
 Ch.CreateJoint:SetRequestHandler(function(Data)
 	local uuid = Data and Data.uuid or Entity:GetUuid(_C())
 	local entity = Ext.Entity.Get(uuid)
 	local x, y, z = table.unpack(entity.Transform.Transform.Translate)
 	-- local joitUuid = Osi.CreateAt(JOINT_TEMPLATE, x, y, z, 0, 0, '')
-	local joitUuid = Osi.CreateAt(JOINT_TEMPLATE_CAPSULE, x, y, z, 0, 0, '')
+	local joitUuid = Osi.CreateAt(JOINT_TEMPLATE, x, y, z, 0, 0, '')
 	table.insert(Joints, joitUuid)
 	return joitUuid
 end)
@@ -24,8 +35,20 @@ end
 
 
 
-Ch.DeleteJoints:SetHandler(function()
+Ch.DeleteJoints:SetHandler(function(xd)
 	DeleteAllJoints()
+
+	if xd == 'all' then
+		local GOV = Ext.Entity.GetAllEntitiesWithComponent('GameObjectVisual')
+
+		for _, entity in ipairs(GOV) do
+			if entity.GameObjectVisual.RootTemplateId == JOINT_TEMPLATE then
+				local uuid = entity.Uuid.EntityUuid
+				Osi.RequestDelete(uuid)
+			end
+		end
+	end
+
 end)
 
 

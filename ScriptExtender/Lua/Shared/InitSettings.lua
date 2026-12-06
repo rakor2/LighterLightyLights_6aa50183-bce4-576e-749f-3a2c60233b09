@@ -49,6 +49,8 @@ Settings:AddDefaultSettings({
     {'allowMirror',             true},
     {'devel',                   false},
     {'allBones',                false},
+    {'bzTickInterval',          10},
+    {'jointScale',              0.4},
 })
 Settings:Initialize()
 
