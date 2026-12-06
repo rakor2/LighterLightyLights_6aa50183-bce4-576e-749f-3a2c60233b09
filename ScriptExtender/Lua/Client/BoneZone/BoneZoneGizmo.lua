@@ -140,8 +140,6 @@ function SetJointTransform(transform, ownerUuid, boneName, jointUuid)
         and joint.Visual.Visual.ObjectDescs[1].Renderable
     if not renderable then return false end
 
-    -- The capsule model is rotated relative to a collider.  Keep that visual
-    -- correction in one place; GizmoLib uses this same visual frame for math.
     local visualTransform = {
         Translate = copy3(transform.Translate),
         RotationQuat = Ext.Math.QuatMul(transform.RotationQuat, JOINT_VISUAL_ROTATION),
@@ -164,7 +162,6 @@ function GetJointTransform(jointUuid)
     return renderable and renderable.WorldTransform or nil
 end
 
--- Визуальный сустав Twist_01 ставится в середину между суставом родителя и Twist_02.
 local TWIST_MID = {
     Shoulder_L_Twist_01 = { 'Shoulder_L', 'Shoulder_L_Twist_02' },
     Shoulder_R_Twist_01 = { 'Shoulder_R', 'Shoulder_R_Twist_02' },
@@ -172,7 +169,6 @@ local TWIST_MID = {
     Hip_R_Twist_01      = { 'Hip_R', 'Hip_R_Twist_02' },
 }
 
--- Визуальный transform сустава. Для остальных костей возвращает исходный.
 local function twistVisualTransform(transforms, boneName, transform)
     local p = TWIST_MID[boneName]
     if not p or not transforms then return transform end
@@ -190,7 +186,6 @@ local function twistVisualTransform(transforms, boneName, transform)
 end
 
 
--- ===== Ручки пальцев: фейковые суставы над кистями (без коллайдеров) =====
 local FINGER_KINDS = { 'All', 'Thumb', 'Index', 'Middle', 'Ring', 'Pinky' }
 local FINGER_BASE_Y = 0.25
 local FINGER_STEP_Y = 0.08
@@ -198,7 +193,6 @@ local FINGER_STEP_Y = 0.08
 local FINGER_HANDLE_RADIUS = 0.07
 local FINGER_HANDLE_WRIST_UP = 0.25
 
--- Средняя фаланга каждого пальца: над ней ставится ручка.
 local FINGER_ANCHOR = {
     Thumb  = 'ThumbFinger2',
     Index  = 'IndexFinger2',
@@ -207,17 +201,16 @@ local FINGER_ANCHOR = {
     Pinky  = 'PinkyFinger2',
 }
 
-FINGER_HANDLE_UP = 0.180     -- высота линии над кистью
-FINGER_HANDLE_STEP = 0.030    -- шаг между ручками по горизонтали
-BACK_OFFSET = 0.130   -- сдвиг назад от кисти вдоль руки (отрицательное значение = назад к локтю)
+FINGER_HANDLE_UP = 0.180
+FINGER_HANDLE_STEP = 0.030
+BACK_OFFSET = 0.130
 
-local FINGER_LOCAL_LINE = {}       -- направление линии в локальных осях кисти, фиксируется при создании
+local FINGER_LOCAL_LINE = {}
 
 local function qconj(q)
     return { -q[1], -q[2], -q[3], q[4] }
 end
 
--- Направление руки (локоть -> кисть) и подъём в локальных осях кисти.
 local function fingerLocalLine(transforms, side)
     local wrist = transforms['Wrist_' .. side]
     local elbow = transforms['Elbow_' .. side]
@@ -242,7 +235,6 @@ local function fingerLocalLine(transforms, side)
     }
 end
 
--- Ручки в линию вдоль руки, линия поворачивается вместе с кистью.
 local function fingerHandleTransform(transforms, key)
     local kind, side = key:match('^Fingers_(%a+)_([LR])$')
     if not kind then return nil end
@@ -351,7 +343,6 @@ function ResetFingerHandle(key)
     end
 end
 
--- Выбор ручки кнопкой (у них нет коллайдера, луч их не находит).
 function SelectFingerHandle(key)
     local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints[key]
     if not uuid or not _GLL.boneGizmo then return end
@@ -362,7 +353,6 @@ function SelectFingerHandle(key)
     E.txtSelectedBone.Label = key
 end
 
--- Ручки следуют за пальцами, пока их не тянут.
 local function updateFingerHandles(transforms)
     for key, jointUuid in pairs(BoneGizmo.customJoints) do
         if not UnderEditing[key] then
@@ -372,6 +362,70 @@ local function updateFingerHandles(transforms)
                 BoneGizmo.handleCache[key] = copyTransform(tr)
             end
         end
+    end
+end
+
+local ORIGIN_NAME = 'Origin_M'
+
+local ORIGIN_MAP = { 2, 3, 1 }
+local ORIGIN_SIGN = { 1, -1, -1 }
+
+local function originTransform(ownerUuid)
+    local ent = Ext.Entity.Get(ownerUuid)
+    local t = ent and ent.Transform and ent.Transform.Transform
+    if not t then return nil end
+
+    local pv = _GLL.PoseValues and _GLL.PoseValues[ownerUuid] and _GLL.PoseValues[ownerUuid]['Root_M_Trans']
+    local pose = (pv and pv.HumanValue) or { 0, 0, 0 }
+    local localOff = { 0, 0, 0 }
+    for i = 1, 3 do
+        localOff[ORIGIN_MAP[i]] = ORIGIN_SIGN[i] * pose[i]
+    end
+    local off = Ext.Math.QuatRotate(t.RotationQuat, localOff)
+
+    return {
+        Translate = { t.Translate[1] + off[1], t.Translate[2] + off[2], t.Translate[3] + off[3] },
+        RotationQuat = { t.RotationQuat[1], t.RotationQuat[2], t.RotationQuat[3], t.RotationQuat[4] },
+        Scale = { 1, 1, 1 },
+    }
+end
+
+local function createOriginJoint(ownerUuid)
+    local tr = originTransform(ownerUuid)
+    if not tr then return end
+    Ch.CreateJoint:RequestToServer({ uuid = ownerUuid }, function(jointUuid)
+        if not jointUuid or BoneGizmo.ownerUuid ~= ownerUuid then return end
+        local tries = 30
+        local function tryRegister()
+            if BoneGizmo.ownerUuid ~= ownerUuid then return end
+            if Ext.Entity.Get(jointUuid) then
+                registerCustomJoint(ownerUuid, ORIGIN_NAME, jointUuid, tr)
+            elseif tries > 0 then
+                tries = tries - 1
+                Helpers.Timer:OnTicks(5, tryRegister)
+            end
+        end
+        Helpers.Timer:OnTicks(5, tryRegister)
+    end)
+end
+
+local ORIGIN_EPS = 0.001
+
+local function originDiffers(jointUuid, tr)
+    local cur = GetJointTransform(jointUuid)
+    if not cur or not cur.Translate then return true end
+    local a, b = cur.Translate, tr.Translate
+    return math.abs(a[1] - b[1]) > ORIGIN_EPS
+        or math.abs(a[2] - b[2]) > ORIGIN_EPS
+        or math.abs(a[3] - b[3]) > ORIGIN_EPS
+end
+
+local function updateOriginJoint()
+    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints[ORIGIN_NAME]
+    if not uuid or UnderEditing[ORIGIN_NAME] then return end
+    local tr = originTransform(BoneGizmo.ownerUuid)
+    if tr and originDiffers(uuid, tr) then
+        SetJointTransform(tr, BoneGizmo.ownerUuid, ORIGIN_NAME, uuid)
     end
 end
 
@@ -394,6 +448,7 @@ function UpdateJoints(entity)
     end
     BoneGizmo.currentTransforms = transforms
     updateFingerHandles(transforms)
+    updateOriginJoint()
     SetJointsScale()
     SetJointsColor()
 end
@@ -545,6 +600,7 @@ function CreateJoints(entity)
     if _GLL.States.fingerHandles then
         createFingerHandles(ownerUuid, transforms)
     end
+    createOriginJoint(ownerUuid)
     -- DPrint('startJointLoop')
     startJointLoop()
 end
@@ -609,7 +665,20 @@ function GetSelectedColliderJointEntity()
     return nil
 end
 
-
+function SelectOriginJoint()
+    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints['Origin_M']
+    if not uuid then
+        DPrint('[ORIGIN] джоинт ещё не зарегистрирован')
+        return
+    end
+    if _GLL.boneGizmo then
+        _GLL.boneGizmo:SetSpace('World')
+        _GLL.boneGizmo:SetMode('Move')
+        _GLL.States.gizmoMode = 'Move'
+        _GLL.boneGizmo:Select({ uuid })
+    end
+    E.txtSelectedBone.Label = 'Origin_M'
+end
 
 function GizmoSelect(jointUuid)
     local jointUuid = jointUuid or GetSelectedColliderJointEntity()

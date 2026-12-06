@@ -463,6 +463,8 @@ Either don't use, or use for solo purposes]])
     E.btnStuckJoints = p:AddButton('Delete stuck joints')
     E.btnStuckJoints.OnClick = function() Ch.DeleteJoints:SendToServer('all') end
 
+    local btnOrigin = p:AddButton('Select root (origin)')
+    btnOrigin.OnClick = function() SelectOriginJoint() end
 
     _GLL.States.bzSymmetry = false
 

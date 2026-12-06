@@ -33,8 +33,6 @@ if Mods.GizmoLib then
     local function copy4(v) return { v[1], v[2], v[3], v[4] } end
     local function quatInverse(q) return { -q[1], -q[2], -q[3], q[4] } end
 
-    -- GizmoLib's local frame is X=depth and Z=height, while BoneZone pose
-    -- variables use Z=depth and X=height.  Y is height-independent in both.
     local function gizmoVectorToPose(v)
         return { v[3], v[2], -v[1] }
     end
@@ -44,12 +42,10 @@ if Mods.GizmoLib then
         return { q[3], q[2], -q[1], q[4] }
     end
 
-    -- Отражение дельты вращения относительно покоя (ось Y - левый/правый).
     local function mirrorDeltaQ(d)
         return { -d[1], d[2], -d[3], d[4] }
     end
 
-    -- Средняя линия (Spine, Chest, Root, Head): зеркальной кости нет.
     local function isMidlineBone(boneName)
         return boneName ~= nil and boneName:match('_M$') ~= nil
     end
@@ -83,7 +79,6 @@ if Mods.GizmoLib then
     local UP = { 0, 1, 0 }
     local RIGHT = { 1, 0, 0 }
 
-    -- Нормализация кватерниона: защита от накопления масштаба.
     local function nq(q)
         if not q then return { 0, 0, 0, 1 } end
         local l = math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3] + q[4] * q[4])
@@ -94,19 +89,16 @@ if Mods.GizmoLib then
     local function qmul(a, b) return nq(Ext.Math.QuatMul(a, b)) end
     local function qinv(q) return nq(quatInverse(q)) end
 
-    -- Поворот от a к b. Нулевой вектор даёт тождественный поворот.
     local function fromTo(a, b)
         local la, lb = vlen(a), vlen(b)
         if la < 0.0001 or lb < 0.0001 then return IDENT end
         return nq(Ext.Math.QuatFromToRotation(vmul(a, 1 / la), vmul(b, 1 / lb)))
     end
 
-    -- Поворот точки v вокруг p.
     local function rotAbout(p, q, v)
         return vadd(p, Ext.Math.QuatRotate(q, vsub(v, p)))
     end
 
-    -- Перпендикуляр к forward в сторону v. nil, если v почти параллелен forward.
     local function perpTo(v, forward)
         if not v then return nil end
         local p = vsub(v, vmul(forward, vdot(v, forward)))
@@ -115,12 +107,6 @@ if Mods.GizmoLib then
         return vmul(p, 1 / l)
     end
 
-    -- idx:
-    --   0 = лопатка (поворачивает/двигает руку целиком)
-    --   1 = корень (плечо/бедро)
-    --   2 = середина (локоть/колено)
-    --   3 = конечник (кисть/стопа)
-    -- flag: чекбокс, при котором включается IK этой кости.
     local CHAIN_OF = {
         Wrist_L    = { chain = { 'Shoulder_L', 'Elbow_L', 'Wrist_L' }, idx = 3 },
         Wrist_R    = { chain = { 'Shoulder_R', 'Elbow_R', 'Wrist_R' }, idx = 3 },
@@ -138,9 +124,6 @@ if Mods.GizmoLib then
         Knee_R     = { chain = { 'Hip_R', 'Knee_R', 'Ankle_R' },       idx = 2, flag = 'bzLockAnkle' },
     }
 
-    -- Двухкостевой IK. Сторона изгиба: сначала последняя (fallbackPole, для непрерывности),
-    -- потом подсказка hint (от старта драга), потом запасные векторы.
-    -- Возвращает позицию середины, конечника и единичный вектор изгиба.
     local function ikSolve(root, target, a, b, hint, fallbackPole)
         local toT = vsub(target, root)
         local tl = vlen(toT)
@@ -170,36 +153,26 @@ if Mods.GizmoLib then
         return vmul(v, 1 / l)
     end
 
-    -- Сторона изгиба для позы p1-p2-p3 (нормаль-направление колена/локтя).
     local function bendPole(p1, p2, p3)
         local fw = unitOrNil(vsub(p3, p1))
         if not fw then return nil end
         return perpTo(vsub(p2, p1), fw)
     end
 
-    -- ===== Симметрия: отражаем МИРОВЫЕ изменения на партнёра =====
-    -- Покой правой кости не является зеркалом левой, поэтому значения поз не отражаются:
-    -- отражаем изменение движения и прикладываем его к стартовой позе партнёра.
-
-    -- Отражение вектора (смещения) относительно плоскости с нормалью n.
     local function mirrorVec(v, n)
         return vsub(v, vmul(n, 2 * vdot(v, n)))
     end
 
-    -- Отражение точки относительно плоскости симметрии (центр c, нормаль n).
     local function mirrorPoint(p, c, n)
         return vsub(p, vmul(n, 2 * vdot(vsub(p, c), n)))
     end
 
-    -- Отражение вращения (псевдовектор): xyz -> -(v - 2(v.n)n), w без изменений.
     local function mirrorRot(q, n)
         local v = { q[1], q[2], q[3] }
         local r = vsub(v, vmul(n, 2 * vdot(v, n)))
         return nq({ -r[1], -r[2], -r[3], q[4] })
     end
 
-    -- Имя парной кости. Сторона может стоять в конце (Shoulder_L, Elbow_Twist_L)
-    -- или в середине (Shoulder_L_Twist_01, Hip_R_Twist_02).
     local function partnerName(boneName)
         local s, n = boneName:gsub('_L$', '_R')
         if n == 0 then s, n = boneName:gsub('_R$', '_L') end
@@ -208,8 +181,6 @@ if Mods.GizmoLib then
         return n > 0 and s or nil
     end
 
-    -- Имя парной переменной: Shoulder_L_Trans -> Shoulder_R_Trans, Hip_L_Twist_01_Rot -> Hip_R_Twist_01_Rot.
-    -- Та же логика, что в записи, поэтому undo видит именно те переменные, которые пишутся.
     local function partnerVar(varName)
         local bone, suffix = varName:match('^(.-)(_Trans)$')
         if not bone then bone, suffix = varName:match('^(.-)(_Rot)$') end
@@ -218,14 +189,12 @@ if Mods.GizmoLib then
         return pn and (pn .. suffix) or nil
     end
 
-    -- Плоскость симметрии: нормаль вдоль отрезка L-R, проходит через середину.
     local function symmetryPlane(pL, pR)
         local n = unitOrNil(vsub(pL, pR))
         if not n then return nil end
         return { c = vmul(vadd(pL, pR), 0.5), n = n }
     end
 
-    -- Стартовые данные парной кости: визуальный поворот/позиция и позы из PoseValues.
     local function partnerSnap(ownerUuid, boneName)
         local pn = partnerName(boneName)
         local pj = pn and BoneGizmo.joints[pn]
@@ -240,7 +209,6 @@ if Mods.GizmoLib then
         }
     end
 
-    -- Плоскость симметрии тела по тазу: не зависит от позы рук или ног.
     local function bodySymmetryPlane()
         local hl = BoneGizmo.joints['Hip_L']
         local hr = BoneGizmo.joints['Hip_R']
@@ -257,7 +225,6 @@ if Mods.GizmoLib then
             or nil
     end
 
-    -- Для цепочки IK: партнёры плеча и локтя (или бедра и колена).
     local function partnerChainSnap(ownerUuid, names)
         local a = partnerSnap(ownerUuid, names[1])
         local b = partnerSnap(ownerUuid, names[2])
@@ -265,7 +232,6 @@ if Mods.GizmoLib then
         return { a, b }
     end
 
-    -- atan2 через math.atan с одним аргументом (работает во всех версиях Lua).
     local function atan2Safe(y, x)
         if x > 0 then return math.atan(y / x) end
         if x < 0 and y >= 0 then return math.atan(y / x) + math.pi end
@@ -275,8 +241,6 @@ if Mods.GizmoLib then
         return 0
     end
 
-    -- Поворот, который переводит направление aimOld в aimNew и при этом переносит
-    -- сторону изгиба poleOld в poleNew без проворота вокруг кости (swing + twist).
     local function swingTwist(aimOld, poleOld, aimNew, poleNew)
         local ao, an = unitOrNil(aimOld), unitOrNil(aimNew)
         if not ao or not an then return IDENT end
@@ -294,7 +258,6 @@ if Mods.GizmoLib then
         return qmul(twist, swing)
     end
 
-    -- Позиция бедра/плеча не дальше досягаемости стопы/кисти (цепочка не растягивается).
     local function clampToReach(ik, pos)
         local v = vsub(ik.lockTarget, pos)
         local d = vlen(v)
@@ -303,8 +266,6 @@ if Mods.GizmoLib then
         return vsub(ik.lockTarget, vmul(v, reach / d))
     end
 
-    -- Зеркало позиции для локальных костей: левая и правая кость повёрнуты на 180° друг относительно друга,
-    -- поэтому инвертируются все три оси. Wrist и Ankle гизмо работает в мировых осях, там только Y.
     local LOCAL_MIRROR_TRANS = { -1, -1, -1 }
     local WORLD_MIRROR_TRANS = { -1, -1, -1 }
 
@@ -364,7 +325,6 @@ if Mods.GizmoLib then
         if not _GLL.States.bzSymmetry or skipMirror or not P or not ik.mirrorN or not T1 then return end
         local n = ik.mirrorN
 
-        -- Мировые изменения плеча и локтя после IK, отражённые на партнёра.
         local tS = qmul(mirrorRot(qmul(T1, qinv(ik.r0[1])), n), P[1].visualR)
         local tE = qmul(mirrorRot(qmul(T2, qinv(ik.r0[2])), n), P[2].visualR)
 
@@ -379,7 +339,6 @@ if Mods.GizmoLib then
             nq(Ext.Math.QuatMul(P[2].rot, gizmoQuatToPose(dMid))), 'gizmo')
     end
 
-    -- Снимок цепочки на старте драга.
     local function ikBegin(state, force)
         local def = CHAIN_OF[state.boneName]
         if not def then return end
@@ -403,7 +362,6 @@ if Mods.GizmoLib then
         local b = vlen(vsub(pos[3], pos[2]))
         if a < 0.0001 or b < 0.0001 then return end
 
-        -- Лопатка: родитель плеча. Для ног родитель не учитывается.
         local isArm = def.chain[1]:find('Shoulder') ~= nil
         local scapT = nil
         if isArm then
@@ -443,7 +401,6 @@ if Mods.GizmoLib then
         end
     end
 
-    -- Один кадр драга. Решение от снимка и текущего смещения/поворота.
     local function ikFrame(state, cur)
         local ik = state.ik
         local k = ik.idx
@@ -452,8 +409,6 @@ if Mods.GizmoLib then
         local dT = vsub(cur.Translate, state.startVisual.Translate)
         local qT = qmul(nq(cur.RotationQuat), qinv(state.startVisual.RotationQuat))
 
-        -- B: позиции цепочки до решения IK. W: мировые повороты плеча и локтя до решения.
-        -- S1: новый мировой поворот лопатки (родителя плеча).
         local B, W = {}, {}
         local S1 = ik.scap0
         local target, hint
@@ -477,20 +432,17 @@ if Mods.GizmoLib then
             end
         else
             if k == 0 then
-                -- Лопатка: вся рука поворачивается вокруг её сустава.
                 S1 = qmul(qT, ik.scap0)
                 for i = 1, 3 do B[i] = rotAbout(ik.pivot, qT, p0[i]) end
                 W[1], W[2] = qmul(qT, r0[1]), qmul(qT, r0[2])
                 hint = vsub(B[2], B[1])
             elseif k == 1 then
-                -- Плечо: локоть и запястье поворачиваются вокруг плеча.
                 B[1] = p0[1]
                 B[2] = rotAbout(p0[1], qT, p0[2])
                 B[3] = rotAbout(p0[1], qT, p0[3])
                 W[1], W[2] = qmul(qT, r0[1]), qmul(qT, r0[2])
                 hint = vsub(B[2], B[1])
             else
-                -- Локоть: запястье поворачивается вокруг локтя.
                 B[1], B[2] = p0[1], p0[2]
                 B[3] = rotAbout(p0[2], qT, p0[3])
                 W[1], W[2] = r0[1], qmul(qT, r0[2])
@@ -499,14 +451,10 @@ if Mods.GizmoLib then
             target = ik.lockTarget
         end
 
-        -- Сторона изгиба при вращении плеча/лопатки должна вращаться вместе с рукой,
-        -- иначе IK держит локоть на старой стороне и плечо не поворачивается.
-        -- pole0 хранит стартовую сторону, qT накапливается от старта, поэтому берём pole0, а не lastPole.
         local fallback = ik.lastPole
         if state.mode == 'Rotate' and k <= 1 and ik.pole0 then
             fallback = Ext.Math.QuatRotate(qT, ik.pole0)
         elseif state.mode == 'Move' and k == 2 then
-            -- Колено/локоть тянем за курсором: сторона изгиба задаётся курсором, а не старой позой.
             fallback = nil
         end
         local mid, endp, pole = ikSolve(B[1], target, ik.a, ik.b, hint, fallback)
@@ -525,8 +473,6 @@ if Mods.GizmoLib then
         local T1 = qmul(rootD, W[1])
         local T2 = qmul(midD, qmul(rootD, W[2]))
 
-        -- Позы относительно родителя (как в обычном вращении).
-        -- Плечо: родитель - лопатка, старый мировой поворот S0 -> новый S1.
         local rootOld = qmul(qinv(ik.scap0), r0[1])
         local rootNew = qmul(qinv(S1), T1)
         local rootDelta = qmul(qinv(rootOld), rootNew)
@@ -539,23 +485,18 @@ if Mods.GizmoLib then
         local rootRes = qmul(ik.poseRoot, gizmoQuatToPose(rootDelta))
         local midRes  = qmul(ik.poseMid,  gizmoQuatToPose(midDelta))
 
-        -- Если партнёр решается отдельно (кисть/стопа), дельты на него не пишем.
         writeChainPose(ik, rootRes, midRes, state.noMirror or state.partnerIK ~= nil, T1, T2)
     end
 
-    -- Root_M: вращение корня без поворота всего персонажа.
-    -- Дочерние кости компенсируют ориентацию, чтобы остаться на месте.
     local ROOT_CHILDREN = { 'Spine1_M', 'Hip_L', 'Hip_R' }
     local MIRROR_CHILDREN_R = true
 
-        -- Ось, по которой ноги повторяют вращение корня (мировые оси).
     local ROOT_FOLLOW_AXIS = {
         X = { 1, 0, 0 },
         Y = { 0, 1, 0 },
         Z = { 0, 0, 1 },
     }
 
-    -- Проекция вращения на ось: оставляем только компоненту вокруг A.
     local function axisProject(dq, A)
         local d = dq[1] * A[1] + dq[2] * A[2] + dq[3] * A[3]
         return nq({ A[1] * d, A[2] * d, A[3] * d, dq[4] })
@@ -613,7 +554,6 @@ if Mods.GizmoLib then
 
     local SPINE_BONES = { Spine1_M = true, Spine2_M = true, Chest_M = true }
 
-    -- Снимки IK рук на старте драга позвоночника (кисти будут зафиксированы).
     local SPINE_BONES = { Spine1_M = true, Spine2_M = true, Chest_M = true }
 
     local function addChainVars(state, names)
@@ -654,7 +594,6 @@ if Mods.GizmoLib then
                         end
                     end
                     table.insert(state.spineArms, sub)
-                    -- дальше существующий код: state.chainVars для sub.chainVars
                 end
             end
             return
@@ -690,9 +629,9 @@ if Mods.GizmoLib then
             local B, S1, W1, W2 = {}, nil, nil, nil
             if isRot then
                 if isLeg then
-                    for i = 1, 3 do B[i] = p0[i] end        -- бедро не двигается
+                    for i = 1, 3 do B[i] = p0[i] end
                     S1 = ik.scap0
-                    W1, W2 = r0[1], r0[2]                  -- ориентация бедра сохраняется компенсацией
+                    W1, W2 = r0[1], r0[2]
                 else
                     for i = 1, 3 do B[i] = rotAbout(pivot, qT, p0[i]) end
                     S1 = qmul(qT, ik.scap0)
@@ -742,7 +681,6 @@ if Mods.GizmoLib then
                     writeChainPose(ik, rootRes, midRes, true)
                 end
 
-                -- Ступня и пальцы сохраняют мировую ориентацию (параллельно виртуальной земле).
                 local f = sub.foot
                 if isLeg and f then
                     local side = sub.boneName:match('_(%a)$')
@@ -767,8 +705,6 @@ if Mods.GizmoLib then
         end
     end
 
-    -- Перед каждым драгом подтягиваем текущие позы персонажа из genome-переменных.
-    -- Нужно после перезагрузки мода: иначе PoseValues пустой и IK стартует с нулевой позы.
     local function refreshPoseFromGenome()
         local entity = getSelectedDummy()
         if entity then
@@ -776,16 +712,14 @@ if Mods.GizmoLib then
         end
     end
 
-        -- ===== Ручки пальцев =====
     local FINGER_MAX = math.rad(90)
-    local FINGER_AXIS = { 0, 0, 1 }   -- ось сгиба пальцев в позе, проверить на руке
-    local FINGER_RANGE = 0.1          -- высота ручки, на которой палец сгибается полностью
+    local FINGER_AXIS = { 0, 0, 1 }
+    local FINGER_RANGE = 0.1
     local FINGER_PREFIX = {
         Thumb = 'ThumbFinger', Index = 'IndexFinger', Middle = 'MiddleFinger',
         Ring = 'RingFinger', Pinky = 'PinkyFinger',
     }
 
-    -- Кости пальцев для ключа Fingers_<kind>_<side>. kind = All или имя пальца.
     local function fingerBonesFor(key)
         local kind, side = key:match('^Fingers_(%a+)_([LR])$')
         if not kind then return nil end
@@ -800,13 +734,12 @@ if Mods.GizmoLib then
         return out
     end
 
-    local fingerLastCurl = {}   -- последний применённый сгиб по каждой кости
-    local FINGER_BACK = 0.5     -- на сколько можно выгнуть назад, доля от FINGER_RANGE
-    local fingerLastSpread = {}   -- разведение по каждой кости
+    local fingerLastCurl = {}
+    local FINGER_BACK = 0.5
+    local fingerLastSpread = {}
     local FINGER_SPREAD_MAX = math.rad(15)
-    local FINGER_SPREAD_RANGE = 0.12           -- смещение ручки по X для полного разведения
-    local FINGER_SPREAD_AXIS = { 0, 1, 0 }     -- ось разведения в позе; если не та, поменяйте на {1,0,0} или {0,0,1}
-    -- Кости, которые разводятся вбок (основания пальцев). Остальные только сгибаются.
+    local FINGER_SPREAD_RANGE = 0.12
+    local FINGER_SPREAD_AXIS = { 0, 1, 0 }
     local FINGER_SPREAD_BONES = {
         ThumbFinger1 = true, IndexFinger1 = true, MiddleFinger1 = true,
         RingFinger0 = true, PinkyFinger0 = true,
@@ -822,8 +755,6 @@ if Mods.GizmoLib then
         return Ext.Math.QuatRotateAxisAngle(IDENT, FINGER_AXIS, FINGER_MAX * curl)
     end
 
-    -- Коэффициент сгиба по сегменту пальца: 0 = пястная кость, 1..3 = фаланги (1 у основания, 3 у кончика).
-    -- Меняйте значения, чтобы подстроить сгиб каждого сегмента.
     local FINGER_SEGMENT_FACTOR = {
         [0] = 0.1,   -- пястная кость (Finger0): двигает ладонь
         [1] = 0.9,   -- основание пальца
@@ -836,7 +767,6 @@ if Mods.GizmoLib then
         return seg and FINGER_SEGMENT_FACTOR[seg] or 1.0
     end
 
-    -- Знак сгиба: 1 для своей руки и для зеркальной при включённой симметрии, 0 - не двигать.
     local function fingerSign(state, bone)
         local bSide = bone:match('_([LR])$')
         if bSide == state.side then return 1 end
@@ -844,11 +774,9 @@ if Mods.GizmoLib then
         return 0
     end
 
-        -- Пределы сгиба в долях FINGER_MAX: отрицательные значения - выгиб назад.
     local FINGER_CURL_MIN = -1.0
     local FINGER_CURL_MAX = 1.5
 
-    -- Базовая поза пальца (без сгиба). Запоминается при первом касании, дальше не меняется.
     local fingerBase = {}
     local function fingerBaseOf(ownerUuid, b)
         if not fingerBase[b] then
@@ -875,7 +803,6 @@ if Mods.GizmoLib then
             CaptureOldValue(ownerUuid, b .. '_Rot')
         end
 
-        -- Стартуем с последнего сохранённого сгиба этой руки (берём первую кость ручки).
         local first = bones[1]
         local t = GetJointTransform(jointUuid)
         UnderEditing[key] = true
@@ -901,7 +828,6 @@ if Mods.GizmoLib then
     local function applyFingerEdit(state, cur)
         state.moved = true
 
-        -- Сгиб: вертикаль ручки. Разведение: горизонталь ручки.
         local relCurl = (cur.Translate[2] - state.startY) / FINGER_RANGE
         local curl = math.max(FINGER_CURL_MIN, math.min(FINGER_CURL_MAX, state.prevCurl + relCurl))
         local relSpread = (cur.Translate[1] - state.startX) / FINGER_SPREAD_RANGE
@@ -930,13 +856,66 @@ if Mods.GizmoLib then
         end
     end
 
+    local ORIGIN_KEY = 'Origin_M'
+
+    local ORIGIN_MAP = { 2, 3, 1 }
+    local ORIGIN_SIGN = { 1, -1, -1 }
+
+    local function writeOriginTranslation(state, current)
+        local worldDelta = vsub(current.Translate, state.startVisual.Translate)
+        local localDelta = Ext.Math.QuatRotate(qinv(state.entityRot), worldDelta)
+        local v = {
+            state.startTranslation[1] + ORIGIN_SIGN[1] * localDelta[ORIGIN_MAP[1]],
+            state.startTranslation[2] + ORIGIN_SIGN[2] * localDelta[ORIGIN_MAP[2]],
+            state.startTranslation[3] + ORIGIN_SIGN[3] * localDelta[ORIGIN_MAP[3]],
+        }
+        SetValueToVarAndTableIt(state.varName, v, 'gizmo')
+    end
+
+    local function startOriginEdit(jointUuid, ownerUuid)
+        local t = GetJointTransform(jointUuid)
+        if not t then return end
+        if _GLL.boneGizmo then _GLL.boneGizmo:SetSpace('World') end
+        CaptureOldValue(ownerUuid, 'Root_M_Trans')
+        CaptureOldValue(ownerUuid, 'Root_M_Rot')
+        UnderEditing[ORIGIN_KEY] = true
+        edit.active = {
+            origin = true,
+            key = ORIGIN_KEY,
+            jointUuid = jointUuid,
+            ownerUuid = ownerUuid,
+            boneName = 'Root_M',
+            mode = 'Move',
+            varName = 'Root_M_Trans',
+            vars = { 'Root_M_Trans', 'Root_M_Rot' },
+            moved = false,
+            startVisual = {
+                Translate = copy3(t.Translate),
+                RotationQuat = copy4(t.RotationQuat),
+            },
+            startTranslation = poseValue(ownerUuid, 'Root_M_Trans', { 0, 0, 0 }),
+            startRotation = poseQuat(ownerUuid, 'Root_M_Rot'),
+            entityRot = (function()
+                local ent = Ext.Entity.Get(ownerUuid)
+                local r = ent and ent.Transform and ent.Transform.Transform.RotationQuat
+                return r and copy4(r) or { 0, 0, 0, 1 }
+            end)(),
+        }
+    end
+
     local function startEdit(data)
         if not data or data.Manipulator ~= _GLL.boneGizmo then return end
         local target = data and data.Targets and data.Targets[1]
         local jointUuid = target and target.Guid
         local key = jointUuid and BoneGizmo.customNames and BoneGizmo.customNames[jointUuid]
         if key then
-            if BoneGizmo.ownerUuid then startFingerEdit(jointUuid, key, BoneGizmo.ownerUuid) end
+            if BoneGizmo.ownerUuid then
+                if key == ORIGIN_KEY then
+                    startOriginEdit(jointUuid, BoneGizmo.ownerUuid)
+                else
+                    startFingerEdit(jointUuid, key, BoneGizmo.ownerUuid)
+                end
+            end
             return
         end
         if not isBoneJoint(jointUuid) then return end
@@ -965,7 +944,6 @@ if Mods.GizmoLib then
         }
     end
 
-    -- Симметрия включена: позиция оригинала копируется в зеркальную кость (Y - левый/правый).
     local function copyPositionToPartner(ownerUuid, boneName)
         if isMidlineBone(boneName) then return end
         local pn = partnerName(boneName)
@@ -985,7 +963,6 @@ if Mods.GizmoLib then
         'Hip_R', 'Knee_R', 'Ankle_R', 'Toes_R',
     }
 
-    -- Старые значения всех костей цепочки запоминаются до драга, чтобы undo вернул всю позу.
     local function snapshotChain(state)
         state.chainVars = state.chainVars or {}
         for _, bone in ipairs(CHAIN_SNAP) do
@@ -1006,7 +983,6 @@ if Mods.GizmoLib then
 
         CaptureOldValue(state.ownerUuid, state.varName)
 
-        -- Старые значения всех партнёров сохраняем до любой записи, иначе undo их не вернёт.
         local names = { state.boneName }
         local def = CHAIN_OF[state.boneName]
         for _, name in ipairs(def and def.chain or {}) do table.insert(names, name) end
@@ -1023,7 +999,6 @@ if Mods.GizmoLib then
             end
         end
 
-        -- Начальная синхронизация позиций партнёров при включённой симметрии.
         if _GLL.States.bzSymmetry then
             for _, name in ipairs(names) do
                 copyPositionToPartner(state.ownerUuid, name)
@@ -1033,7 +1008,6 @@ if Mods.GizmoLib then
         symmetrySnapshot(state)
         snapshotChain(state)
         ikBegin(state)
-                -- Кисть/стопа при симметрии: партнёр решается отдельно к зеркалу курсора.
         state.partnerIK = nil
         if _GLL.States.bzSymmetry and state.ik and state.ik.idx == 3 and state.plane then
             local sub = {
@@ -1067,6 +1041,46 @@ if Mods.GizmoLib then
         end
     end
 
+    local function originRotationAxis(axis)
+        local inv = 0
+        for i = 1, 3 do
+            for j = i + 1, 3 do
+                if ORIGIN_MAP[i] > ORIGIN_MAP[j] then inv = inv + 1 end
+            end
+        end
+        local det = ((inv % 2 == 0) and 1 or -1) * ORIGIN_SIGN[1] * ORIGIN_SIGN[2] * ORIGIN_SIGN[3]
+        local out = { 0, 0, 0 }
+        for i = 1, 3 do
+            out[i] = det * ORIGIN_SIGN[i] * axis[ORIGIN_MAP[i]]
+        end
+        return out
+    end
+
+
+    local function writeOriginRotation(state, current)
+        local dq = qmul(nq(copy4(current.RotationQuat)), qinv(state.startVisual.RotationQuat))
+        local lq = qmul(qinv(state.entityRot), qmul(dq, state.entityRot))
+
+        local w = math.max(-1, math.min(1, lq[4]))
+        local angle = 2 * math.acos(w)
+        local s = math.sqrt(math.max(0, 1 - w * w))
+        local D = { 0, 0, 0, 1 }
+        if s > 1e-6 and angle > 1e-6 then
+            local a = { lq[1] / s, lq[2] / s, lq[3] / s }
+            D = Ext.Math.QuatRotateAxisAngle(IDENT, originRotationAxis(a), angle)
+        end
+
+        SetValueToVarAndTableIt('Root_M_Rot', nq(qmul(D, state.startRotation)), 'gizmo')
+    end
+
+    local function writeOriginPose(state, cur, mode)
+        if mode == 'Rotate' then
+            writeOriginRotation(state, cur)
+        else
+            writeOriginTranslation(state, cur)
+        end
+    end
+
     local function applyEdit(data)
         local state = edit.active
         if not data or data.Manipulator ~= _GLL.boneGizmo then return end
@@ -1079,12 +1093,20 @@ if Mods.GizmoLib then
             if cur then applyFingerEdit(state, cur) end
             return
         end
+        if state.origin then
+            local cur = GetJointTransform(state.jointUuid)
+            if cur then
+                state.moved = true
+                if data.Mode == 'Rotate' then _GLL.boneGizmo:SetSpace('World') end
+                writeOriginPose(state, cur, data.Mode)
+            end
+            return
+        end
         if not beginMode(state, data.Mode) then return end
         local current = GetJointTransform(state.jointUuid)
         if not current then return end
 
         if state.mode == 'Move' then
-            -- Бедро/плечо: ограничиваем перенос, чтобы стопа/кисть оставалась на месте.
             if state.ik and state.ik.idx == 1 then
                 current = {
                     Translate = clampToReach(state.ik, current.Translate),
@@ -1117,7 +1139,6 @@ if Mods.GizmoLib then
                 return
             end
             if state.ik then
-                -- Лопатка сама поворачивается обычным путём, руку считает IK.
                 if state.ik.idx == 0 then
                     writeOwnRotation(state, current)
                 end
@@ -1143,6 +1164,18 @@ if Mods.GizmoLib then
             end
             UnderEditing[state.key] = nil
             ResetFingerHandle(state.key)
+            HistorySnapshot(state.ownerUuid, state.vars)
+            SetVarValuesToSliders()
+            edit.active = nil
+            Ext.OnNextTick(function()
+                if BoneGizmo and BoneGizmo.dummy then UpdateJoints(BoneGizmo.dummy) end
+            end)
+            return
+        end
+        if state.origin then
+            local cur = GetJointTransform(state.jointUuid)
+            if state.moved and cur then writeOriginPose(state, cur, data.Mode) end
+            UnderEditing[state.key] = nil
             HistorySnapshot(state.ownerUuid, state.vars)
             SetVarValuesToSliders()
             edit.active = nil
