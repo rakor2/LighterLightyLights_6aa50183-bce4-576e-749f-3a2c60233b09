@@ -29,6 +29,11 @@ if Mods.GizmoLib then
 
     local edit = { active = nil }
 
+    local IDENT = { 0, 0, 0, 1 }
+    local UP = { 0, 1, 0 }
+    local RIGHT = { 1, 0, 0 }
+    local MIRROR_TRANS = { -1, -1, -1 }
+
     local function copy3(v) return { v[1], v[2], v[3] } end
     local function copy4(v) return { v[1], v[2], v[3], v[4] } end
     local function quatInverse(q) return { -q[1], -q[2], -q[3], q[4] } end
@@ -40,10 +45,6 @@ if Mods.GizmoLib then
     local function gizmoQuatToPose(q)
         if not q then return { 0, 0, 0, 1 } end
         return { q[3], q[2], -q[1], q[4] }
-    end
-
-    local function mirrorDeltaQ(d)
-        return { -d[1], d[2], -d[3], d[4] }
     end
 
     local function isMidlineBone(boneName)
@@ -75,10 +76,6 @@ if Mods.GizmoLib then
         return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
     end
 
-    local IDENT = { 0, 0, 0, 1 }
-    local UP = { 0, 1, 0 }
-    local RIGHT = { 1, 0, 0 }
-
     local function nq(q)
         if not q then return { 0, 0, 0, 1 } end
         local l = math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3] + q[4] * q[4])
@@ -105,6 +102,12 @@ if Mods.GizmoLib then
         local l = vlen(p)
         if l < 0.0001 then return nil end
         return vmul(p, 1 / l)
+    end
+
+    local function unitOrNil(v)
+        local l = vlen(v)
+        if l < 0.0001 then return nil end
+        return vmul(v, 1 / l)
     end
 
     local CHAIN_OF = {
@@ -147,20 +150,10 @@ if Mods.GizmoLib then
         return mid, vadd(mid, vmul(dirE, b)), pole
     end
 
-    local function unitOrNil(v)
-        local l = vlen(v)
-        if l < 0.0001 then return nil end
-        return vmul(v, 1 / l)
-    end
-
     local function bendPole(p1, p2, p3)
         local fw = unitOrNil(vsub(p3, p1))
         if not fw then return nil end
         return perpTo(vsub(p2, p1), fw)
-    end
-
-    local function mirrorVec(v, n)
-        return vsub(v, vmul(n, 2 * vdot(v, n)))
     end
 
     local function mirrorPoint(p, c, n)
@@ -266,13 +259,6 @@ if Mods.GizmoLib then
         return vsub(ik.lockTarget, vmul(v, reach / d))
     end
 
-    local LOCAL_MIRROR_TRANS = { -1, -1, -1 }
-    local WORLD_MIRROR_TRANS = { -1, -1, -1 }
-
-    local function isWorldSpaceBone(boneName)
-        return boneName:match('^Wrist_') ~= nil or boneName:match('^Ankle_') ~= nil
-    end
-
     local function writeTranslation(state, current)
         local worldDelta = {
             current.Translate[1] - state.startVisual.Translate[1],
@@ -290,11 +276,10 @@ if Mods.GizmoLib then
 
         local pn = partnerName(state.boneName)
         if _GLL.States.bzSymmetry and pn and not isMidlineBone(state.boneName) then
-            local s = isWorldSpaceBone(state.boneName) and WORLD_MIRROR_TRANS or LOCAL_MIRROR_TRANS
             SetValueToVarAndTableIt(pn .. '_Trans', {
-                value[1] * s[1],
-                value[2] * s[2],
-                value[3] * s[3],
+                value[1] * MIRROR_TRANS[1],
+                value[2] * MIRROR_TRANS[2],
+                value[3] * MIRROR_TRANS[3],
             }, 'gizmo')
         end
     end
@@ -461,7 +446,6 @@ if Mods.GizmoLib then
         if not mid then return end
         ik.lastPole = pole
 
-        -- Сторона изгиба до решения (из позы, к которой привязаны W) и после.
         local poleOld = bendPole(B[1], B[2], B[3]) or pole
         local rootD = swingTwist(vsub(B[2], B[1]), poleOld, vsub(mid, B[1]), pole)
         local midD = swingTwist(
@@ -477,7 +461,6 @@ if Mods.GizmoLib then
         local rootNew = qmul(qinv(S1), T1)
         local rootDelta = qmul(qinv(rootOld), rootNew)
 
-        -- Локоть: родитель - плечо, старый r0[1] -> новый T1.
         local midOld = qmul(qinv(r0[1]), r0[2])
         local midNew = qmul(qinv(T1), T2)
         local midDelta = qmul(qinv(midOld), midNew)
@@ -489,18 +472,6 @@ if Mods.GizmoLib then
     end
 
     local ROOT_CHILDREN = { 'Spine1_M', 'Hip_L', 'Hip_R' }
-    local MIRROR_CHILDREN_R = true
-
-    local ROOT_FOLLOW_AXIS = {
-        X = { 1, 0, 0 },
-        Y = { 0, 1, 0 },
-        Z = { 0, 0, 1 },
-    }
-
-    local function axisProject(dq, A)
-        local d = dq[1] * A[1] + dq[2] * A[2] + dq[3] * A[3]
-        return nq({ A[1] * d, A[2] * d, A[3] * d, dq[4] })
-    end
 
     local function rootCompensationBegin(state)
         if state.boneName ~= 'Root_M' or state.mode ~= 'Rotate' or not _GLL.States.bzLockRoot then return end
@@ -530,10 +501,6 @@ if Mods.GizmoLib then
         state.rootComp = rc
     end
 
-    local function gizmoFromPose(p)
-        return { -p[3], p[2], p[1], p[4] }
-    end
-
     local function writeRootPose(state, rootPose, cur)
         local rc = state.rootComp
         local newRoot = nq(rootPose)
@@ -542,7 +509,7 @@ if Mods.GizmoLib then
         local dW = qmul(nq(copy4(cur.RotationQuat)), qinv(nq(copy4(state.startVisual.RotationQuat))))
         for _, c in ipairs(rc.children) do
             local W = c.startVisualRot
-            local D = qmul(qinv(W), qmul(qinv(dW), W))  -- мировая ориентация сохраняется
+            local D = qmul(qinv(W), qmul(qinv(dW), W))
             SetValueToVarAndTableIt(c.rotVar, nq(Ext.Math.QuatMul(c.startPose, gizmoQuatToPose(D))), 'gizmo')
         end
 
@@ -551,8 +518,6 @@ if Mods.GizmoLib then
             if mirrorRoot then SetValueToVarAndTableIt(mirrorRoot, newRoot, 'gizmo') end
         end
     end
-
-    local SPINE_BONES = { Spine1_M = true, Spine2_M = true, Chest_M = true }
 
     local SPINE_BONES = { Spine1_M = true, Spine2_M = true, Chest_M = true }
 
@@ -575,7 +540,6 @@ if Mods.GizmoLib then
                 local sub = { boneName = 'Hip_' .. side, mode = state.mode, ownerUuid = state.ownerUuid }
                 ikBegin(sub, true)
                 if sub.ik then
-                    local side = sub.boneName:match('_(%a)$')
                     local ankleN, toesN = 'Ankle_' .. side, 'Toes_' .. side
                     local aj, tj = BoneGizmo.joints[ankleN], BoneGizmo.joints[toesN]
                     local at = aj and GetJointTransform(aj)
@@ -587,9 +551,8 @@ if Mods.GizmoLib then
                             ankleVis = nq(copy4(at.RotationQuat)),
                             toesVis = nq(copy4(tt.RotationQuat)),
                         }
-                        state.chainVars = state.chainVars or {}
+                        addChainVars(state, { ankleN .. '_Rot', toesN .. '_Rot' })
                         for _, v in ipairs({ ankleN .. '_Rot', toesN .. '_Rot' }) do
-                            table.insert(state.chainVars, v)
                             CaptureOldValue(state.ownerUuid, v)
                         end
                     end
@@ -676,7 +639,7 @@ if Mods.GizmoLib then
                 local rootRes = qmul(ik.poseRoot, gizmoQuatToPose(rootDelta))
                 local midRes = qmul(ik.poseMid, gizmoQuatToPose(midDelta))
                 if isLeg and isRot then
-                    SetValueToVarAndTableIt(ik.names[2] .. '_Rot', midRes, 'gizmo')  -- только колено
+                    SetValueToVarAndTableIt(ik.names[2] .. '_Rot', midRes, 'gizmo')
                 else
                     writeChainPose(ik, rootRes, midRes, true)
                 end
@@ -715,10 +678,29 @@ if Mods.GizmoLib then
     local FINGER_MAX = math.rad(90)
     local FINGER_AXIS = { 0, 0, 1 }
     local FINGER_RANGE = 0.1
+    local FINGER_CURL_MIN = -1.0
+    local FINGER_CURL_MAX = 1.5
+    local FINGER_SPREAD_MAX = math.rad(15)
+    local FINGER_SPREAD_RANGE = 0.12
+    local FINGER_SPREAD_AXIS = { 0, 1, 0 }
     local FINGER_PREFIX = {
         Thumb = 'ThumbFinger', Index = 'IndexFinger', Middle = 'MiddleFinger',
         Ring = 'RingFinger', Pinky = 'PinkyFinger',
     }
+    local FINGER_SPREAD_BONES = {
+        ThumbFinger1 = true, IndexFinger1 = true, MiddleFinger1 = true,
+        RingFinger0 = true, PinkyFinger0 = true,
+    }
+    local FINGER_SEGMENT_FACTOR = {
+        [0] = 0.1,
+        [1] = 0.9,
+        [2] = 0.6,
+        [3] = 0.4,
+    }
+
+    local fingerLastCurl = {}
+    local fingerLastSpread = {}
+    local fingerBase = {}
 
     local function fingerBonesFor(key)
         local kind, side = key:match('^Fingers_(%a+)_([LR])$')
@@ -734,33 +716,14 @@ if Mods.GizmoLib then
         return out
     end
 
-    local fingerLastCurl = {}
-    local FINGER_BACK = 0.5
-    local fingerLastSpread = {}
-    local FINGER_SPREAD_MAX = math.rad(15)
-    local FINGER_SPREAD_RANGE = 0.12
-    local FINGER_SPREAD_AXIS = { 0, 1, 0 }
-    local FINGER_SPREAD_BONES = {
-        ThumbFinger1 = true, IndexFinger1 = true, MiddleFinger1 = true,
-        RingFinger0 = true, PinkyFinger0 = true,
-    }
-
     local function isSpreadBone(bone)
         local base = bone:match('^(%a+%d)_')
         return base ~= nil and FINGER_SPREAD_BONES[base] == true
     end
 
-
     local function fingerDelta(curl)
         return Ext.Math.QuatRotateAxisAngle(IDENT, FINGER_AXIS, FINGER_MAX * curl)
     end
-
-    local FINGER_SEGMENT_FACTOR = {
-        [0] = 0.1,   -- пястная кость (Finger0): двигает ладонь
-        [1] = 0.9,   -- основание пальца
-        [2] = 0.6,   -- средняя фаланга
-        [3] = 0.4,   -- кончик
-    }
 
     local function fingerBoneFactor(bone)
         local seg = tonumber(bone:match('Finger(%d)_'))
@@ -774,10 +737,6 @@ if Mods.GizmoLib then
         return 0
     end
 
-    local FINGER_CURL_MIN = -1.0
-    local FINGER_CURL_MAX = 1.5
-
-    local fingerBase = {}
     local function fingerBaseOf(ownerUuid, b)
         if not fingerBase[b] then
             fingerBase[b] = poseQuat(ownerUuid, b .. '_Rot')
@@ -858,9 +817,6 @@ if Mods.GizmoLib then
 
     local ORIGIN_KEY = 'Origin_M'
 
-    local ORIGIN_MAP = { 2, 3, 1 }
-    local ORIGIN_SIGN = { 1, -1, -1 }
-
     local function writeOriginTranslation(state, current)
         local worldDelta = vsub(current.Translate, state.startVisual.Translate)
         local localDelta = Ext.Math.QuatRotate(qinv(state.entityRot), worldDelta)
@@ -875,7 +831,6 @@ if Mods.GizmoLib then
     local function startOriginEdit(jointUuid, ownerUuid)
         local t = GetJointTransform(jointUuid)
         if not t then return end
-        if _GLL.boneGizmo then _GLL.boneGizmo:SetSpace('World') end
         CaptureOldValue(ownerUuid, 'Root_M_Trans')
         CaptureOldValue(ownerUuid, 'Root_M_Rot')
         UnderEditing[ORIGIN_KEY] = true
@@ -949,11 +904,10 @@ if Mods.GizmoLib then
         local pn = partnerName(boneName)
         if not pn then return end
         local src = poseValue(ownerUuid, boneName .. '_Trans', { 0, 0, 0 })
-        local s = isWorldSpaceBone(boneName) and WORLD_MIRROR_TRANS or LOCAL_MIRROR_TRANS
         SetValueToVarAndTableIt(pn .. '_Trans', {
-            src[1] * s[1],
-            src[2] * s[2],
-            src[3] * s[3],
+            src[1] * MIRROR_TRANS[1],
+            src[2] * MIRROR_TRANS[2],
+            src[3] * MIRROR_TRANS[3],
         }, 'gizmo')
     end
 
@@ -1056,7 +1010,6 @@ if Mods.GizmoLib then
         return out
     end
 
-
     local function writeOriginRotation(state, current)
         local dq = qmul(nq(copy4(current.RotationQuat)), qinv(state.startVisual.RotationQuat))
         local lq = qmul(qinv(state.entityRot), qmul(dq, state.entityRot))
@@ -1153,14 +1106,13 @@ if Mods.GizmoLib then
     local function finishEdit(data)
         local state = edit.active
         if not state or not data or data.Manipulator ~= _GLL.boneGizmo then return end
+
         if state.finger then
             local cur = GetJointTransform(state.jointUuid)
             if cur then applyFingerEdit(state, cur) end
             if state.moved then
-                for _, b in ipairs(state.bones) do
-                    fingerLastCurl[b] = state.curl
-                    fingerLastSpread[b] = state.spread
-                end
+                fingerLastCurl[state.key] = state.curl
+                fingerLastSpread[state.key] = state.spread
             end
             UnderEditing[state.key] = nil
             ResetFingerHandle(state.key)
@@ -1172,6 +1124,7 @@ if Mods.GizmoLib then
             end)
             return
         end
+
         if state.origin then
             local cur = GetJointTransform(state.jointUuid)
             if state.moved and cur then writeOriginPose(state, cur, data.Mode) end
@@ -1184,6 +1137,7 @@ if Mods.GizmoLib then
             end)
             return
         end
+
         local endTransform = data.EndTransforms and data.EndTransforms[state.jointUuid]
         local resetRotation = data.Mode == 'Rotate' and endTransform and endTransform.RotationQuat
             and math.abs(endTransform.RotationQuat[1]) < 0.0001

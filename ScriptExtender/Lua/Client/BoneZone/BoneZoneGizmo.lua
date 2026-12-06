@@ -2,497 +2,40 @@ local PHYS_FLAG = Ext.Enums.PhysicsGroupFlags.Group08 | Ext.Enums.PhysicsGroupFl
 local PHYS_TYPE = Ext.Enums.PhysicsType.Dynamic | Ext.Enums.PhysicsType.Static
 local PHYS_FLAG_EXCLUDE = 0
 local JOINT_VISUAL_ROTATION = Ext.Math.QuatRotateAxisAngle({ 0, 0, 0, 1 }, { 0, 1, 0 }, math.rad(90))
--- _DS(Ext.Level.TestSphere(_C().HasDummy.Entity.Visual.Visual.WorldTransform.Translate, 1, Ext.Enums.PhysicsType.Dynamic, Ext.Enums.PhysicsGroupFlags.Group08, 0))
-
---- Partially slopified after major rework
-
-UnderEditing          = {}
-JointCharacterBoneMap = {}
-AvailableJoint        = {}
-JointUuidBoneNameMap  = {}
-JointUuidEntityMap    = {}
-BoneNameJointUuidMap  = {}
-
-
-BoneGizmo = BoneGizmo or {
-    ownerUuid = nil,
-    dummy = nil,
-    joints = {},
-    transformCache = {},
-    syncTickKey = 'LL_BoneGizmoSync',
-}
-
-
-
-BoneGizmo.SyncIntervalTicks = Settings.bzTickInterval or 10
-BoneGizmo.syncTickCount = 0
-
-
-
-local function copy3(v)
-    return { v[1], v[2], v[3] }
-end
-
-
-
-local function copy4(v)
-    return { v[1], v[2], v[3], v[4] }
-end
-
-
-
-local function copyTransform(transform)
-    return {
-        Translate = copy3(transform.Translate),
-        RotationQuat = copy4(transform.RotationQuat),
-        Scale = copy3(transform.Scale),
-    }
-end
-
-
-
-local function transformsDiffer(a, b)
-    if not a or not b then return true end
-    for _, field in ipairs({ 'Translate', 'RotationQuat', 'Scale' }) do
-        local av, bv = a[field], b[field]
-        if not av or not bv then return true end
-        for i = 1, #av do
-            if math.abs(av[i] - bv[i]) > 0.0001 then return true end
-        end
-    end
-    return false
-end
-
-
-
-function isUnderEditing(boneName)
-    return UnderEditing[boneName] == true
-end
-
-
-
-function RayCastAllColliders(entity)
-    if not entity or not entity.Transform then return nil end
-    -- DPrint('RayCastAllColliders')
-    local Translate = entity.Visual.Visual.WorldTransform.Translate
-    return Ext.Level.TestSphere(Translate, 1, PHYS_TYPE, PHYS_FLAG, PHYS_FLAG_EXCLUDE)
-end
-
-
-
-function GetAllCollidersPosition(entity)
-    local hit = RayCastAllColliders(entity)
-    -- DPrint('hit')
-    -- DDump(hit)
-    if not hit or not hit.Shapes then return nil end
-    local result = {}
-    for _, hitShape in pairs(hit.Shapes) do
-        -- DPrint(hitShape.PhysicsObject.Entity)
-        local physicsEntity = hitShape.PhysicsObject and hitShape.PhysicsObject.Entity
-        if physicsEntity and physicsEntity.Dummy then
-            local ownerUuid = Entity:GetUuid(physicsEntity.Dummy.Entity)
-            -- DPrint('GetAllCollidersPosition')
-            -- DPrint(ownerUuid)
-            if ownerUuid then
-                result[ownerUuid] = result[ownerUuid] or {}
-                for _, shape in pairs(hitShape.PhysicsObject.Shapes or {}) do
-                    if shape.Name and shape.Translate and shape.Rotation and shape.Scale then
-                        -- DPrint(shape.Name)
-                        result[ownerUuid][shape.Name] = {
-                            Translate = copy3(shape.Translate),
-                            RotationQuat = copy4(shape.Rotation),
-                            Scale = copy3(shape.Scale),
-                        }
-                    end
-                end
-            end
-        end
-    end
-    return result
-end
-
-
-
-local function resetLocalRegistry()
-    UnderEditing = {}
-    JointCharacterBoneMap = {}
-    AvailableJoint = {}
-    JointUuidBoneNameMap = {}
-    BoneNameJointUuidMap = {}
-    JointUuidEntityMap = {}
-    BoneGizmo.joints = {}
-    BoneGizmo.transformCache = {}
-    BoneGizmo.ownerUuid = nil
-    BoneGizmo.dummy = nil
-    BoneGizmo.customJoints = {}
-    BoneGizmo.customNames = {}
-    BoneGizmo.handleCache = {}
-end
-
-
-
-function SetJointTransform(transform, ownerUuid, boneName, jointUuid)
-    local joint = JointUuidEntityMap[jointUuid] or Ext.Entity.Get(jointUuid)
-    if not joint or not transform or not joint.Visual or not joint.Visual.Visual then return false end
-
-    JointUuidEntityMap[jointUuid] = joint
-    local renderable = joint.Visual.Visual.ObjectDescs and joint.Visual.Visual.ObjectDescs[1]
-        and joint.Visual.Visual.ObjectDescs[1].Renderable
-    if not renderable then return false end
-
-    local visualTransform = {
-        Translate = copy3(transform.Translate),
-        RotationQuat = Ext.Math.QuatMul(transform.RotationQuat, JOINT_VISUAL_ROTATION),
-        Scale = copy3(transform.Scale),
-    }
-    renderable.WorldTransform = visualTransform
-    Ext.OnNextTick(function()
-        ReplicateTransform(joint, visualTransform)
-    end)
-    return true
-end
-
-
-
-function GetJointTransform(jointUuid)
-    local joint = JointUuidEntityMap[jointUuid] or Ext.Entity.Get(jointUuid)
-    local renderable = joint and joint.Visual and joint.Visual.Visual
-        and joint.Visual.Visual.ObjectDescs and joint.Visual.Visual.ObjectDescs[1]
-        and joint.Visual.Visual.ObjectDescs[1].Renderable
-    return renderable and renderable.WorldTransform or nil
-end
-
-local TWIST_MID = {
-    Shoulder_L_Twist_01 = { 'Shoulder_L', 'Shoulder_L_Twist_02' },
-    Shoulder_R_Twist_01 = { 'Shoulder_R', 'Shoulder_R_Twist_02' },
-    Hip_L_Twist_01      = { 'Hip_L', 'Hip_L_Twist_02' },
-    Hip_R_Twist_01      = { 'Hip_R', 'Hip_R_Twist_02' },
-}
-
-local function twistVisualTransform(transforms, boneName, transform)
-    local p = TWIST_MID[boneName]
-    if not p or not transforms then return transform end
-    local a, b = transforms[p[1]], transforms[p[2]]
-    if not a or not b then return transform end
-    return {
-        Translate = {
-            (a.Translate[1] + b.Translate[1]) * 0.5,
-            (a.Translate[2] + b.Translate[2]) * 0.5,
-            (a.Translate[3] + b.Translate[3]) * 0.5,
-        },
-        RotationQuat = transform.RotationQuat,
-        Scale = transform.Scale,
-    }
-end
-
-
-local FINGER_KINDS = { 'All', 'Thumb', 'Index', 'Middle', 'Ring', 'Pinky' }
-local FINGER_BASE_Y = 0.25
-local FINGER_STEP_Y = 0.08
-
-local FINGER_HANDLE_RADIUS = 0.07
-local FINGER_HANDLE_WRIST_UP = 0.25
-
-local FINGER_ANCHOR = {
-    Thumb  = 'ThumbFinger2',
-    Index  = 'IndexFinger2',
-    Middle = 'MiddleFinger2',
-    Ring   = 'RingFinger2',
-    Pinky  = 'PinkyFinger2',
-}
-
-FINGER_HANDLE_UP = 0.180
-FINGER_HANDLE_STEP = 0.030
-BACK_OFFSET = 0.130
-
-local FINGER_LOCAL_LINE = {}
-
-local function qconj(q)
-    return { -q[1], -q[2], -q[3], q[4] }
-end
-
-local function fingerLocalLine(transforms, side)
-    local wrist = transforms['Wrist_' .. side]
-    local elbow = transforms['Elbow_' .. side]
-    if not wrist then return nil end
-
-    local dir
-    if elbow then
-        local d = {
-            wrist.Translate[1] - elbow.Translate[1],
-            wrist.Translate[2] - elbow.Translate[2],
-            wrist.Translate[3] - elbow.Translate[3],
-        }
-        local len = math.sqrt(d[1] * d[1] + d[2] * d[2] + d[3] * d[3])
-        if len > 0.0001 then dir = { d[1] / len, d[2] / len, d[3] / len } end
-    end
-    dir = dir or { side == 'L' and 1 or -1, 0, 0 }
-
-    local inv = qconj(wrist.RotationQuat)
-    return {
-        dir = Ext.Math.QuatRotate(inv, dir),
-        up = Ext.Math.QuatRotate(inv, { 0, 1, 0 }),
-    }
-end
-
-local function fingerHandleTransform(transforms, key)
-    local kind, side = key:match('^Fingers_(%a+)_([LR])$')
-    if not kind then return nil end
-
-    local wrist = transforms['Wrist_' .. side]
-    if not wrist then return nil end
-
-    if not FINGER_LOCAL_LINE[side] then
-        FINGER_LOCAL_LINE[side] = fingerLocalLine(transforms, side)
-    end
-    local line = FINGER_LOCAL_LINE[side]
-    if not line then return nil end
-
-    local idx = 1
-    for i, k in ipairs(FINGER_KINDS) do
-        if k == kind then idx = i end
-    end
-    local along = (idx - 3.5) * FINGER_HANDLE_STEP
-    along = along + BACK_OFFSET
-
-    local local_off = {
-        line.dir[1] * along + line.up[1] * FINGER_HANDLE_UP,
-        line.dir[2] * along + line.up[2] * FINGER_HANDLE_UP,
-        line.dir[3] * along + line.up[3] * FINGER_HANDLE_UP,
-    }
-    local off = Ext.Math.QuatRotate(wrist.RotationQuat, local_off)
-
-    local p = wrist.Translate
-    return {
-        Translate = { p[1] + off[1], p[2] + off[2], p[3] + off[3] },
-        RotationQuat = { 0, 0, 0, 1 },
-        Scale = { 1, 1, 1 },
-    }
-end
-
-local FINGER_HANDLE_TYPE = Ext.Enums.PhysicsType.Dynamic
-local FINGER_HANDLE_FLAGS = Ext.Enums.PhysicsGroupFlags.Item
-
-function GetSelectedFingerHandle()
-    if not BoneGizmo.customNames then return nil end
-    local ray = Screen:ScreenToWorldRay()
-    local hits = ray and ray:IntersectAll(_, FINGER_HANDLE_TYPE, FINGER_HANDLE_FLAGS, PHYS_FLAG_EXCLUDE)
-    local hit = hits and hits[1]
-    local shapes = hit and hit.Position and hit.Position[1] and hit.Position[1].Shapes
-    if not shapes then return nil end
-
-    local bestUuid, bestD = nil, 0.1 * 0.1
-    for _, s in ipairs(shapes) do
-        if s.Name == 'BZ_Joint' and s.PhysicsObject and s.PhysicsObject.Entity then
-            local uuid = Entity:GetUuid(s.PhysicsObject.Entity)
-            if uuid and BoneGizmo.customNames[uuid] then return uuid end
-
-            -- Запасной вариант: ближайшая ручка к центру шейпа.
-            local c = s.Translate
-            for jUuid in pairs(BoneGizmo.customNames) do
-                local tr = GetJointTransform(jUuid)
-                if tr and tr.Translate then
-                    local dx = tr.Translate[1] - c[1]
-                    local dy = tr.Translate[2] - c[2]
-                    local dz = tr.Translate[3] - c[3]
-                    local d = dx * dx + dy * dy + dz * dz
-                    if d < bestD then bestD, bestUuid = d, jUuid end
-                end
-            end
-        end
-    end
-    return bestUuid
-end
-
-local function registerCustomJoint(ownerUuid, name, jointUuid, transform)
-    local joint = Ext.Entity.Get(jointUuid)
-    if not joint then return false end
-    BoneGizmo.customJoints[name] = jointUuid
-    BoneGizmo.customNames[jointUuid] = name
-    JointUuidEntityMap[jointUuid] = joint
-    return SetJointTransform(transform, ownerUuid, name, jointUuid)
-end
-
-local FINGER_HANDLE_BASE = {}
-
-local function createFingerHandles(ownerUuid, transforms)
-    FINGER_LOCAL_LINE = {}
-    for _, side in ipairs({ 'L', 'R' }) do
-        for _, kind in ipairs(FINGER_KINDS) do
-            local key = 'Fingers_' .. kind .. '_' .. side
-            local tr = fingerHandleTransform(transforms, key)
-            if tr then
-                FINGER_HANDLE_BASE[key] = tr
-                Ch.CreateJoint:RequestToServer({ uuid = ownerUuid }, function(jointUuid)
-                    if not jointUuid or BoneGizmo.ownerUuid ~= ownerUuid then return end
-                    Helpers.Timer:OnTicks(5, function()
-                        registerCustomJoint(ownerUuid, key, jointUuid, tr)
-                    end)
-                end)
-            end
-        end
-    end
-end
-
-function ResetFingerHandle(key)
-    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints[key]
-    if BoneGizmo.handleCache then BoneGizmo.handleCache[key] = nil end
-    if uuid and BoneGizmo.ownerUuid then
-        local tr = fingerHandleTransform(BoneGizmo.currentTransforms or {}, key)
-        if tr then SetJointTransform(tr, BoneGizmo.ownerUuid, key, uuid) end
-    end
-end
-
-function SelectFingerHandle(key)
-    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints[key]
-    if not uuid or not _GLL.boneGizmo then return end
-    _GLL.boneGizmo:SetSpace('World')
-    _GLL.boneGizmo:SetMode('Move')
-    _GLL.States.gizmoMode = 'Move'
-    _GLL.boneGizmo:Select({ uuid })
-    E.txtSelectedBone.Label = key
-end
-
-local function updateFingerHandles(transforms)
-    for key, jointUuid in pairs(BoneGizmo.customJoints) do
-        if not UnderEditing[key] then
-            local tr = fingerHandleTransform(transforms, key)
-            if tr and transformsDiffer(BoneGizmo.handleCache[key], tr) then
-                SetJointTransform(tr, BoneGizmo.ownerUuid, key, jointUuid)
-                BoneGizmo.handleCache[key] = copyTransform(tr)
-            end
-        end
-    end
-end
-
-local ORIGIN_NAME = 'Origin_M'
-
-local ORIGIN_MAP = { 2, 3, 1 }
-local ORIGIN_SIGN = { 1, -1, -1 }
-
-local function originTransform(ownerUuid)
-    local ent = Ext.Entity.Get(ownerUuid)
-    local t = ent and ent.Transform and ent.Transform.Transform
-    if not t then return nil end
-
-    local pv = _GLL.PoseValues and _GLL.PoseValues[ownerUuid] and _GLL.PoseValues[ownerUuid]['Root_M_Trans']
-    local pose = (pv and pv.HumanValue) or { 0, 0, 0 }
-    local localOff = { 0, 0, 0 }
-    for i = 1, 3 do
-        localOff[ORIGIN_MAP[i]] = ORIGIN_SIGN[i] * pose[i]
-    end
-    local off = Ext.Math.QuatRotate(t.RotationQuat, localOff)
-
-    return {
-        Translate = { t.Translate[1] + off[1], t.Translate[2] + off[2], t.Translate[3] + off[3] },
-        RotationQuat = { t.RotationQuat[1], t.RotationQuat[2], t.RotationQuat[3], t.RotationQuat[4] },
-        Scale = { 1, 1, 1 },
-    }
-end
-
-local function createOriginJoint(ownerUuid)
-    local tr = originTransform(ownerUuid)
-    if not tr then return end
-    Ch.CreateJoint:RequestToServer({ uuid = ownerUuid }, function(jointUuid)
-        if not jointUuid or BoneGizmo.ownerUuid ~= ownerUuid then return end
-        local tries = 30
-        local function tryRegister()
-            if BoneGizmo.ownerUuid ~= ownerUuid then return end
-            if Ext.Entity.Get(jointUuid) then
-                registerCustomJoint(ownerUuid, ORIGIN_NAME, jointUuid, tr)
-            elseif tries > 0 then
-                tries = tries - 1
-                Helpers.Timer:OnTicks(5, tryRegister)
-            end
-        end
-        Helpers.Timer:OnTicks(5, tryRegister)
-    end)
-end
-
+local HANDLE_TYPE = Ext.Enums.PhysicsType.Dynamic
+local HANDLE_FLAG = Ext.Enums.PhysicsGroupFlags.Item
+local POSITION_EPS = 0.0001
 local ORIGIN_EPS = 0.001
+local ORIGIN_KEY = 'Origin_M'
+local FINGER_KINDS = { 'All', 'Thumb', 'Index', 'Middle', 'Ring', 'Pinky' }
+local FINGER_HANDLE_UP = 0.18
+local FINGER_HANDLE_STEP = 0.03
+local FINGER_HANDLE_BACK = 0.13
 
-local function originDiffers(jointUuid, tr)
-    local cur = GetJointTransform(jointUuid)
-    if not cur or not cur.Translate then return true end
-    local a, b = cur.Translate, tr.Translate
-    return math.abs(a[1] - b[1]) > ORIGIN_EPS
-        or math.abs(a[2] - b[2]) > ORIGIN_EPS
-        or math.abs(a[3] - b[3]) > ORIGIN_EPS
-end
+ORIGIN_MAP = { 2, 3, 1 }
+ORIGIN_SIGN = { 1, -1, -1 }
 
-local function updateOriginJoint()
-    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints[ORIGIN_NAME]
-    if not uuid or UnderEditing[ORIGIN_NAME] then return end
-    local tr = originTransform(BoneGizmo.ownerUuid)
-    if tr and originDiffers(uuid, tr) then
-        SetJointTransform(tr, BoneGizmo.ownerUuid, ORIGIN_NAME, uuid)
-    end
-end
+UnderEditing = {}
+JointCharacterBoneMap = {}
+AvailableJoint = {}
+JointUuidBoneNameMap = {}
+JointUuidEntityMap = {}
+BoneNameJointUuidMap = {}
 
-function UpdateJoints(entity)
-    if not BoneGizmo.ownerUuid then return end
-    local allTransforms = GetAllCollidersPosition(entity or BoneGizmo.dummy)
-    local transforms = allTransforms and allTransforms[BoneGizmo.ownerUuid]
-    if not transforms then return end
+BoneGizmo = BoneGizmo or {}
+BoneGizmo.ownerUuid = nil
+BoneGizmo.dummy = nil
+BoneGizmo.joints = BoneGizmo.joints or {}
+BoneGizmo.customJoints = BoneGizmo.customJoints or {}
+BoneGizmo.customNames = BoneGizmo.customNames or {}
+BoneGizmo.currentTransforms = nil
+BoneGizmo.syncTickKey = 'LL_BoneGizmoSync'
+BoneGizmo.syncTickCount = 0
+BoneGizmo.SyncIntervalTicks = Settings.bzTickInterval or 10
 
-    for boneName, jointUuid in pairs(BoneGizmo.joints) do
-        if not UnderEditing[boneName] then
-            local transform = transforms[boneName]
-            if transform and transformsDiffer(BoneGizmo.transformCache[boneName], transform) then
-                local visual = twistVisualTransform(transforms, boneName, transform)
-                if SetJointTransform(visual, BoneGizmo.ownerUuid, boneName, jointUuid) then
-                    BoneGizmo.transformCache[boneName] = copyTransform(transform)
-                end
-            end
-        end
-    end
-    BoneGizmo.currentTransforms = transforms
-    updateFingerHandles(transforms)
-    updateOriginJoint()
-    SetJointsScale()
-    SetJointsColor()
-end
+local fingerFrames = {}
 
-
-
-function JointLoopStop()
-    Utils:SubUnsubToTick(0, BoneGizmo.syncTickKey)
-end
-
-
-
-local function startJointLoop()
-    Utils:SubUnsubToTick(1, BoneGizmo.syncTickKey, function()
-        BoneGizmo.syncTickCount = BoneGizmo.syncTickCount + 1
-        if BoneGizmo.syncTickCount >= Settings.bzTickInterval then
-            BoneGizmo.syncTickCount = 0
-            if BoneGizmo.dummy then UpdateJoints(BoneGizmo.dummy) end
-        end
-    end)
-end
-
-
-
-local function registerJoint(ownerUuid, boneName, jointUuid, transform, transforms)
-    local joint = Ext.Entity.Get(jointUuid)
-    if not joint then return false end
-
-    BoneGizmo.joints[boneName] = jointUuid
-    JointCharacterBoneMap[ownerUuid] = JointCharacterBoneMap[ownerUuid] or {}
-    JointCharacterBoneMap[ownerUuid][boneName] = jointUuid
-    JointUuidBoneNameMap[jointUuid] = boneName
-    JointUuidEntityMap[jointUuid] = joint
-    BoneNameJointUuidMap[boneName] = jointUuid
-    AvailableJoint[jointUuid] = false
-    local visual = twistVisualTransform(transforms, boneName, transform)
-    if SetJointTransform(visual, ownerUuid, boneName, jointUuid) then
-        BoneGizmo.transformCache[boneName] = copyTransform(transform)
-    end
-    return true
-end
-
-
-local AllowedBonesTempGarbo = {
+local ALLOWED_BONES = {
     ['Root_M'] = true,
     ['Spine1_M'] = true,
     ['Spine2_M'] = true,
@@ -561,57 +104,418 @@ local AllowedBonesTempGarbo = {
     ['Knee_R'] = true,
     ['Ankle_R'] = true,
     ['Toes_R'] = true,
-    -- ['Penis1_M'] = true,
-    -- ['Dummy_Root'] = true,
 }
 
+local TWIST_MID = {
+    Shoulder_L_Twist_01 = { 'Shoulder_L', 'Shoulder_L_Twist_02' },
+    Shoulder_R_Twist_01 = { 'Shoulder_R', 'Shoulder_R_Twist_02' },
+    Hip_L_Twist_01      = { 'Hip_L', 'Hip_L_Twist_02' },
+    Hip_R_Twist_01      = { 'Hip_R', 'Hip_R_Twist_02' },
+}
+
+local function copy3(v)
+    return { v[1], v[2], v[3] }
+end
+
+local function copy4(v)
+    return { v[1], v[2], v[3], v[4] }
+end
+
+local function unit3(v)
+    local l = math.sqrt(v[1] * v[1] + v[2] * v[2] + v[3] * v[3])
+    if l < POSITION_EPS then return nil end
+    return { v[1] / l, v[2] / l, v[3] / l }
+end
+
+local function pointDistance2(a, b)
+    local dx, dy, dz = a[1] - b[1], a[2] - b[2], a[3] - b[3]
+    return dx * dx + dy * dy + dz * dz
+end
+
+local function jointScale()
+    local s = Settings.jointScale or 0.4
+    return { s, s, s }
+end
+
+local function visualOf(tr)
+    return {
+        Translate = copy3(tr.Translate),
+        RotationQuat = Ext.Math.QuatMul(tr.RotationQuat, JOINT_VISUAL_ROTATION),
+        Scale = jointScale(),
+    }
+end
+
+local function jointNeedsUpdate(jointUuid, tr)
+    local cur = GetJointTransform(jointUuid)
+    if not cur or not cur.Translate or not cur.RotationQuat then return true end
+    local want = visualOf(tr)
+    for i = 1, 3 do
+        if math.abs(cur.Translate[i] - want.Translate[i]) > POSITION_EPS then return true end
+    end
+    local dot = 0
+    for i = 1, 4 do
+        dot = dot + cur.RotationQuat[i] * want.RotationQuat[i]
+    end
+    return math.abs(dot) < 0.9999
+end
+
+local function resetRegistry()
+    UnderEditing = {}
+    JointCharacterBoneMap = {}
+    AvailableJoint = {}
+    JointUuidBoneNameMap = {}
+    JointUuidEntityMap = {}
+    BoneNameJointUuidMap = {}
+    BoneGizmo.joints = {}
+    BoneGizmo.customJoints = {}
+    BoneGizmo.customNames = {}
+    BoneGizmo.currentTransforms = nil
+    BoneGizmo.ownerUuid = nil
+    BoneGizmo.dummy = nil
+    fingerFrames = {}
+end
+
+function isUnderEditing(boneName)
+    return UnderEditing[boneName] == true
+end
+
+function RayCastAllColliders(entity)
+    if not entity or not entity.Transform then return nil end
+    local translate = entity.Visual.Visual.WorldTransform.Translate
+    return Ext.Level.TestSphere(translate, 1, PHYS_TYPE, PHYS_FLAG, PHYS_FLAG_EXCLUDE)
+end
+
+function GetAllCollidersPosition(entity)
+    local hit = RayCastAllColliders(entity)
+    if not hit or not hit.Shapes then return nil end
+    local result = {}
+    for _, hitShape in pairs(hit.Shapes) do
+        local physicsEntity = hitShape.PhysicsObject and hitShape.PhysicsObject.Entity
+        if physicsEntity and physicsEntity.Dummy then
+            local ownerUuid = Entity:GetUuid(physicsEntity.Dummy.Entity)
+            if ownerUuid then
+                result[ownerUuid] = result[ownerUuid] or {}
+                for _, shape in pairs(hitShape.PhysicsObject.Shapes or {}) do
+                    if shape.Name and shape.Translate and shape.Rotation and shape.Scale then
+                        result[ownerUuid][shape.Name] = {
+                            Translate = copy3(shape.Translate),
+                            RotationQuat = copy4(shape.Rotation),
+                            Scale = copy3(shape.Scale),
+                        }
+                    end
+                end
+            end
+        end
+    end
+    return result
+end
+
+function SetJointTransform(transform, ownerUuid, name, jointUuid)
+    local joint = JointUuidEntityMap[jointUuid] or Ext.Entity.Get(jointUuid)
+    local objectDescs = joint and joint.Visual and joint.Visual.Visual and joint.Visual.Visual.ObjectDescs
+    local renderable = objectDescs and objectDescs[1] and objectDescs[1].Renderable
+    if not renderable or not transform then return false end
+
+    JointUuidEntityMap[jointUuid] = joint
+    local visual = visualOf(transform)
+    renderable.WorldTransform = visual
+    Ext.OnNextTick(function()
+        ReplicateTransform(joint, visual)
+    end)
+    return true
+end
+
+function GetJointTransform(jointUuid)
+    local joint = JointUuidEntityMap[jointUuid] or Ext.Entity.Get(jointUuid)
+    local objectDescs = joint and joint.Visual and joint.Visual.Visual and joint.Visual.Visual.ObjectDescs
+    local renderable = objectDescs and objectDescs[1] and objectDescs[1].Renderable
+    return renderable and renderable.WorldTransform or nil
+end
+
+local function twistVisualTransform(transforms, boneName, transform)
+    local p = TWIST_MID[boneName]
+    if not p or not transforms then return transform end
+    local a, b = transforms[p[1]], transforms[p[2]]
+    if not a or not b then return transform end
+    return {
+        Translate = {
+            (a.Translate[1] + b.Translate[1]) * 0.5,
+            (a.Translate[2] + b.Translate[2]) * 0.5,
+            (a.Translate[3] + b.Translate[3]) * 0.5,
+        },
+        RotationQuat = transform.RotationQuat,
+        Scale = transform.Scale,
+    }
+end
+
+local function qconj(q)
+    return { -q[1], -q[2], -q[3], q[4] }
+end
+
+local function fingerLocalLine(transforms, side)
+    local wrist = transforms['Wrist_' .. side]
+    local elbow = transforms['Elbow_' .. side]
+    if not wrist then return nil end
+
+    local dir = nil
+    if elbow then
+        dir = unit3({
+            wrist.Translate[1] - elbow.Translate[1],
+            wrist.Translate[2] - elbow.Translate[2],
+            wrist.Translate[3] - elbow.Translate[3],
+        })
+    end
+    dir = dir or { side == 'L' and 1 or -1, 0, 0 }
+
+    local inv = qconj(wrist.RotationQuat)
+    return {
+        dir = Ext.Math.QuatRotate(inv, dir),
+        up = Ext.Math.QuatRotate(inv, { 0, 1, 0 }),
+    }
+end
+
+local function fingerHandleTransform(transforms, key)
+    local kind, side = key:match('^Fingers_(%a+)_([LR])$')
+    if not kind then return nil end
+
+    local wrist = transforms['Wrist_' .. side]
+    if not wrist then return nil end
+
+    fingerFrames[side] = fingerFrames[side] or fingerLocalLine(transforms, side)
+    local line = fingerFrames[side]
+    if not line then return nil end
+
+    local idx = 1
+    for i, k in ipairs(FINGER_KINDS) do
+        if k == kind then idx = i end
+    end
+    local along = (idx - 3.5) * FINGER_HANDLE_STEP + FINGER_HANDLE_BACK
+
+    local localOff = {
+        line.dir[1] * along + line.up[1] * FINGER_HANDLE_UP,
+        line.dir[2] * along + line.up[2] * FINGER_HANDLE_UP,
+        line.dir[3] * along + line.up[3] * FINGER_HANDLE_UP,
+    }
+    local off = Ext.Math.QuatRotate(wrist.RotationQuat, localOff)
+
+    local p = wrist.Translate
+    return {
+        Translate = { p[1] + off[1], p[2] + off[2], p[3] + off[3] },
+        RotationQuat = { 0, 0, 0, 1 },
+        Scale = { 1, 1, 1 },
+    }
+end
+
+local function registerCustomJoint(ownerUuid, name, jointUuid, transform)
+    local joint = Ext.Entity.Get(jointUuid)
+    if not joint then return false end
+    BoneGizmo.customJoints[name] = jointUuid
+    BoneGizmo.customNames[jointUuid] = name
+    JointUuidEntityMap[jointUuid] = joint
+    return SetJointTransform(transform, ownerUuid, name, jointUuid)
+end
+
+local function spawnCustomJoint(ownerUuid, name, transformFn)
+    Ch.CreateJoint:RequestToServer({ uuid = ownerUuid }, function(jointUuid)
+        if not jointUuid or BoneGizmo.ownerUuid ~= ownerUuid then return end
+        local tries = 30
+        local function attempt()
+            if BoneGizmo.ownerUuid ~= ownerUuid then return end
+            if Ext.Entity.Get(jointUuid) then
+                local tr = transformFn()
+                if tr then registerCustomJoint(ownerUuid, name, jointUuid, tr) end
+            elseif tries > 0 then
+                tries = tries - 1
+                Helpers.Timer:OnTicks(5, attempt)
+            end
+        end
+        Helpers.Timer:OnTicks(5, attempt)
+    end)
+end
+
+local function createFingerHandles(ownerUuid, transforms)
+    fingerFrames = {}
+    for _, side in ipairs({ 'L', 'R' }) do
+        for _, kind in ipairs(FINGER_KINDS) do
+            local key = 'Fingers_' .. kind .. '_' .. side
+            if fingerHandleTransform(transforms, key) then
+                spawnCustomJoint(ownerUuid, key, function()
+                    return fingerHandleTransform(BoneGizmo.currentTransforms or transforms, key)
+                end)
+            end
+        end
+    end
+end
+
+function ResetFingerHandle(key)
+    local uuid = BoneGizmo.customJoints[key]
+    local tr = uuid and BoneGizmo.currentTransforms and fingerHandleTransform(BoneGizmo.currentTransforms, key)
+    if tr then SetJointTransform(tr, BoneGizmo.ownerUuid, key, uuid) end
+end
+
+function SelectFingerHandle(key)
+    local uuid = BoneGizmo.customJoints[key]
+    if not uuid or not _GLL.boneGizmo then return end
+    _GLL.boneGizmo:SetSpace('World')
+    _GLL.boneGizmo:SetMode('Move')
+    _GLL.States.gizmoMode = 'Move'
+    _GLL.boneGizmo:Select({ uuid })
+    E.txtSelectedBone.Label = key
+end
+
+function GetSelectedFingerHandle()
+    local ray = Screen:ScreenToWorldRay()
+    local hits = ray and ray:IntersectAll(_, HANDLE_TYPE, HANDLE_FLAG, PHYS_FLAG_EXCLUDE)
+    if not hits then return nil end
+
+    local bestUuid, bestD = nil, 0.1 * 0.1
+    for _, hit in ipairs(hits) do
+        local shapes = hit.Position and hit.Position[1] and hit.Position[1].Shapes or {}
+        for _, s in ipairs(shapes) do
+            if s.Name == 'BZ_Joint' and s.PhysicsObject and s.PhysicsObject.Entity then
+                local uuid = Entity:GetUuid(s.PhysicsObject.Entity)
+                if uuid and BoneGizmo.customNames[uuid] then return uuid end
+
+                for jUuid in pairs(BoneGizmo.customNames) do
+                    local tr = GetJointTransform(jUuid)
+                    if tr and tr.Translate then
+                        local d = pointDistance2(tr.Translate, s.Translate)
+                        if d < bestD then bestD, bestUuid = d, jUuid end
+                    end
+                end
+            end
+        end
+    end
+    return bestUuid
+end
+
+local function originTransform(ownerUuid)
+    local ent = Ext.Entity.Get(ownerUuid)
+    local t = ent and ent.Transform and ent.Transform.Transform
+    if not t then return nil end
+
+    local pv = _GLL.PoseValues and _GLL.PoseValues[ownerUuid] and _GLL.PoseValues[ownerUuid]['Root_M_Trans']
+    local pose = pv and pv.HumanValue or { 0, 0, 0 }
+    local localOff = { 0, 0, 0 }
+    for i = 1, 3 do
+        localOff[ORIGIN_MAP[i]] = ORIGIN_SIGN[i] * pose[i]
+    end
+    local off = Ext.Math.QuatRotate(t.RotationQuat, localOff)
+
+    return {
+        Translate = { t.Translate[1] + off[1], t.Translate[2] + off[2], t.Translate[3] + off[3] },
+        RotationQuat = copy4(t.RotationQuat),
+        Scale = { 1, 1, 1 },
+    }
+end
+
+local function createOriginJoint(ownerUuid)
+    spawnCustomJoint(ownerUuid, ORIGIN_KEY, function()
+        return originTransform(ownerUuid)
+    end)
+end
+
+local function updateCustomJoints(transforms)
+    for key, jointUuid in pairs(BoneGizmo.customJoints) do
+        if not UnderEditing[key] then
+            local tr
+            if key == ORIGIN_KEY then
+                tr = originTransform(BoneGizmo.ownerUuid)
+            else
+                tr = fingerHandleTransform(transforms, key)
+            end
+            if tr and jointNeedsUpdate(jointUuid, tr) then
+                SetJointTransform(tr, BoneGizmo.ownerUuid, key, jointUuid)
+            end
+        end
+    end
+end
+
+function UpdateJoints(entity)
+    if not BoneGizmo.ownerUuid then return end
+    local allTransforms = GetAllCollidersPosition(entity or BoneGizmo.dummy)
+    local transforms = allTransforms and allTransforms[BoneGizmo.ownerUuid]
+    if not transforms then return end
+
+    BoneGizmo.currentTransforms = transforms
+    for boneName, jointUuid in pairs(BoneGizmo.joints) do
+        if not UnderEditing[boneName] then
+            local transform = transforms[boneName]
+            if transform then
+                local target = twistVisualTransform(transforms, boneName, transform)
+                if jointNeedsUpdate(jointUuid, target) then
+                    SetJointTransform(target, BoneGizmo.ownerUuid, boneName, jointUuid)
+                end
+            end
+        end
+    end
+    updateCustomJoints(transforms)
+    SetJointsColor()
+end
+
+function JointLoopStop()
+    Utils:SubUnsubToTick(0, BoneGizmo.syncTickKey)
+end
+
+local function startJointLoop()
+    Utils:SubUnsubToTick(1, BoneGizmo.syncTickKey, function()
+        BoneGizmo.syncTickCount = BoneGizmo.syncTickCount + 1
+        if BoneGizmo.syncTickCount >= (Settings.bzTickInterval or 10) then
+            BoneGizmo.syncTickCount = 0
+            if BoneGizmo.dummy then UpdateJoints(BoneGizmo.dummy) end
+        end
+    end)
+end
+
+local function registerBoneJoint(ownerUuid, boneName, jointUuid, transform, transforms)
+    local joint = Ext.Entity.Get(jointUuid)
+    if not joint then return false end
+
+    BoneGizmo.joints[boneName] = jointUuid
+    JointCharacterBoneMap[ownerUuid] = JointCharacterBoneMap[ownerUuid] or {}
+    JointCharacterBoneMap[ownerUuid][boneName] = jointUuid
+    JointUuidBoneNameMap[jointUuid] = boneName
+    JointUuidEntityMap[jointUuid] = joint
+    BoneNameJointUuidMap[boneName] = jointUuid
+    AvailableJoint[jointUuid] = false
+    SetJointTransform(twistVisualTransform(transforms, boneName, transform), ownerUuid, boneName, jointUuid)
+    return true
+end
 
 function CreateJoints(entity)
     if not entity then return end
     local ownerUuid = getDummyOwnerUuid(entity)
-
-    -- DPrint('CreateJoints')
-    -- DPrint(ownerUuid)
-
     local allTransforms = GetAllCollidersPosition(entity)
+    local transforms = allTransforms and ownerUuid and allTransforms[ownerUuid]
+    if not transforms then return end
 
-    -- DPrint('allTransforms')
-    -- DDump(allTransforms)
-
-    local transforms = allTransforms and allTransforms[ownerUuid]
-
-    if not ownerUuid or not transforms then return end
-
-    resetLocalRegistry()
+    resetRegistry()
     BoneGizmo.ownerUuid = ownerUuid
     BoneGizmo.dummy = entity
+    BoneGizmo.currentTransforms = transforms
     JointCharacterBoneMap[ownerUuid] = {}
 
     for boneName, transform in pairs(transforms) do
-        if AllowedBonesTempGarbo[boneName] then
+        if ALLOWED_BONES[boneName] then
             Ch.CreateJoint:RequestToServer({ uuid = ownerUuid }, function(jointUuid)
                 if not jointUuid or BoneGizmo.ownerUuid ~= ownerUuid then return end
                 Helpers.Timer:OnTicks(5, function()
-                    registerJoint(ownerUuid, boneName, jointUuid, transform, transforms)
+                    registerBoneJoint(ownerUuid, boneName, jointUuid, transform, transforms)
                 end)
             end)
         end
     end
+
     if _GLL.States.fingerHandles then
         createFingerHandles(ownerUuid, transforms)
     end
     createOriginJoint(ownerUuid)
-    -- DPrint('startJointLoop')
     startJointLoop()
 end
-
-
 
 function JointLoopOnce(entity)
     CreateJoints(entity)
 end
-
-
 
 function SetJointTransformForBone(boneName)
     local jointUuid = BoneGizmo.joints[boneName]
@@ -624,64 +528,39 @@ function SetJointTransformForBone(boneName)
     end
 end
 
-
 function ResetAllJoints()
     JointLoopStop()
-    resetLocalRegistry()
+    resetRegistry()
 end
-
-
 
 function DeleteJoint()
     JointLoopStop()
     Ch.DeleteJoints:SendToServer({})
-    resetLocalRegistry()
+    resetRegistry()
 end
-
-
 
 function RayCastCollider()
     local ray = Screen:ScreenToWorldRay()
     return ray and ray:IntersectAll(_, PHYS_TYPE, PHYS_FLAG, PHYS_FLAG_EXCLUDE) or nil
 end
 
-
-
 function GetSelectedColliderJointEntity()
     if not BoneGizmo.ownerUuid then return nil end
-    local hit = RayCastCollider()
-    local shapes = hit and hit[1] and hit[1].Position and hit[1].Position[1] and hit[1].Position[1].Shapes
-    if not shapes then return nil end
-
-    for _, shape in ipairs(shapes) do
-        local physicsEntity = shape.PhysicsObject and shape.PhysicsObject.Entity
-        if physicsEntity and physicsEntity.Dummy then
-            local ownerUuid = Entity:GetUuid(physicsEntity.Dummy.Entity)
-            if ownerUuid == BoneGizmo.ownerUuid then
-                return BoneGizmo.joints[shape.Name]
+    for _, hit in ipairs(RayCastCollider() or {}) do
+        local shapes = hit.Position and hit.Position[1] and hit.Position[1].Shapes or {}
+        for _, shape in ipairs(shapes) do
+            local physicsEntity = shape.PhysicsObject and shape.PhysicsObject.Entity
+            if physicsEntity and physicsEntity.Dummy then
+                local ownerUuid = Entity:GetUuid(physicsEntity.Dummy.Entity)
+                local joint = ownerUuid == BoneGizmo.ownerUuid and BoneGizmo.joints[shape.Name]
+                if joint then return joint end
             end
         end
     end
     return nil
 end
 
-function SelectOriginJoint()
-    local uuid = BoneGizmo.customJoints and BoneGizmo.customJoints['Origin_M']
-    if not uuid then
-        DPrint('[ORIGIN] джоинт ещё не зарегистрирован')
-        return
-    end
-    if _GLL.boneGizmo then
-        _GLL.boneGizmo:SetSpace('World')
-        _GLL.boneGizmo:SetMode('Move')
-        _GLL.States.gizmoMode = 'Move'
-        _GLL.boneGizmo:Select({ uuid })
-    end
-    E.txtSelectedBone.Label = 'Origin_M'
-end
-
 function GizmoSelect(jointUuid)
-    local jointUuid = jointUuid or GetSelectedColliderJointEntity()
     local handle = GetSelectedFingerHandle()
     if handle and _GLL.boneGizmo then
         _GLL.boneGizmo:SetSpace('World')
@@ -691,77 +570,57 @@ function GizmoSelect(jointUuid)
         E.txtSelectedBone.Label = BoneGizmo.customNames[handle]
         return handle
     end
+
+    local jointUuid = jointUuid or GetSelectedColliderJointEntity()
     BoneGizmo.highlightBone = jointUuid and JointUuidBoneNameMap[jointUuid] or nil
     SetJointsColor()
-
     if not jointUuid or not _GLL.boneGizmo then return nil end
 
     local boneName = JointUuidBoneNameMap[jointUuid]
-
     if _GLL.boneGizmo.Destroyed then
         _GLL.boneGizmo = API.CreateManipulator({
             GizmoSize = 0.06,
             QuadInset = 0.3,
-            QuadSize = 0.1
+            QuadSize = 0.1,
         })
-        _GLL.boneGizmo:SetSpace('Local')
     end
 
-    if _GLL.States.gizmoMode == 'Move' and
-        (boneName == 'Wrist_L'
-            or boneName == 'Wrist_R'
-            or boneName == 'Ankle_L'
-            or boneName == 'Ankle_R')
-    then
-        _GLL.boneGizmo:SetSpace('World')
-    else
-        _GLL.boneGizmo:SetSpace('Local')
-    end
-
-    _GLL.boneGizmo:Select({jointUuid})
+    local worldBone = boneName == 'Wrist_L' or boneName == 'Wrist_R' or boneName == 'Ankle_L' or boneName == 'Ankle_R'
+    _GLL.boneGizmo:SetSpace((_GLL.States.gizmoMode == 'Move' and worldBone) and 'World' or 'Local')
+    _GLL.boneGizmo:Select({ jointUuid })
     E.txtSelectedBone.Label = boneName
     _GLL.selectedBone = boneName
     return jointUuid
 end
 
+function SelectOriginJoint()
+    local uuid = BoneGizmo.customJoints[ORIGIN_KEY]
+    if not uuid or not _GLL.boneGizmo then return end
+    _GLL.boneGizmo:SetSpace('World')
+    _GLL.boneGizmo:SetMode('Move')
+    _GLL.States.gizmoMode = 'Move'
+    _GLL.boneGizmo:Select({ uuid })
+    E.txtSelectedBone.Label = ORIGIN_KEY
+end
 
 function GizmoCycleMode()
     if _GLL.boneGizmo then _GLL.boneGizmo:CycleMode() end
 end
-
-
 
 function AddBoneToSelection()
     local jointUuid = GetSelectedColliderJointEntity()
     if jointUuid and _GLL.boneGizmo then _GLL.boneGizmo:AddTarget(jointUuid) end
 end
 
-
-
 function ReplicateTransform(entity, transform)
     local uuid = Entity:GetUuid(entity)
     if uuid then Ch.ReplicateTransform:SendToServer({ uuid = uuid, Transform = transform }) end
 end
 
-
-
 function PopulateJointUuidEntityMap(jointUuid)
     JointUuidEntityMap[jointUuid] = Ext.Entity.Get(jointUuid)
 end
 
-
-
-function SetJointsScale(s)
-    local s = Settings.jointScale or 0.4
-    for k, v in pairs(JointUuidEntityMap) do
-        if HasVisual(v) then
-            v.Visual.Visual:SetWorldScale({s, s, s})
-        end
-    end
-end
-
-
---- TBD: USE AS ALLOWED BONES AS WELL (PROBABLY)
 BoneColors = {
     ['Root_M']    = { 1.00, 0.84, 0.00, 1 },
     ['Spine1_M']  = { 1.00, 0.84, 0.00, 1 },
@@ -791,20 +650,16 @@ BoneColors = {
     ['ThumbFinger1_L']   = { 0.40, 0.70, 1.00, 1 },
     ['ThumbFinger2_L']   = { 0.34, 0.60, 0.88, 1 },
     ['ThumbFinger3_L']   = { 0.28, 0.50, 0.76, 1 },
-
     ['IndexFinger1_L']   = { 0.10, 0.60, 1.00, 1 },
     ['IndexFinger2_L']   = { 0.08, 0.51, 0.88, 1 },
     ['IndexFinger3_L']   = { 0.06, 0.42, 0.76, 1 },
-
     ['MiddleFinger1_L']  = { 0.00, 0.35, 0.95, 1 },
     ['MiddleFinger2_L']  = { 0.00, 0.29, 0.83, 1 },
     ['MiddleFinger3_L']  = { 0.00, 0.23, 0.71, 1 },
-
     ['RingFinger0_L']    = { 0.10, 0.15, 0.70, 1 },
     ['RingFinger1_L']    = { 0.08, 0.12, 0.60, 1 },
     ['RingFinger2_L']    = { 0.06, 0.09, 0.50, 1 },
     ['RingFinger3_L']    = { 0.04, 0.06, 0.40, 1 },
-
     ['PinkyFinger0_L']   = { 0.55, 0.70, 0.90, 1 },
     ['PinkyFinger1_L']   = { 0.47, 0.60, 0.78, 1 },
     ['PinkyFinger2_L']   = { 0.39, 0.50, 0.66, 1 },
@@ -813,20 +668,16 @@ BoneColors = {
     ['ThumbFinger1_R']   = { 1.00, 0.60, 0.50, 1 },
     ['ThumbFinger2_R']   = { 0.88, 0.52, 0.44, 1 },
     ['ThumbFinger3_R']   = { 0.76, 0.44, 0.38, 1 },
-
     ['IndexFinger1_R']   = { 1.00, 0.35, 0.25, 1 },
     ['IndexFinger2_R']   = { 0.88, 0.30, 0.22, 1 },
     ['IndexFinger3_R']   = { 0.76, 0.25, 0.19, 1 },
-
     ['MiddleFinger1_R']  = { 0.95, 0.10, 0.10, 1 },
     ['MiddleFinger2_R']  = { 0.83, 0.08, 0.08, 1 },
     ['MiddleFinger3_R']  = { 0.71, 0.06, 0.06, 1 },
-
     ['RingFinger0_R']    = { 0.65, 0.08, 0.15, 1 },
     ['RingFinger1_R']    = { 0.55, 0.06, 0.12, 1 },
     ['RingFinger2_R']    = { 0.45, 0.04, 0.09, 1 },
     ['RingFinger3_R']    = { 0.35, 0.02, 0.06, 1 },
-
     ['PinkyFinger0_R']   = { 1.00, 0.50, 0.45, 1 },
     ['PinkyFinger1_R']   = { 0.88, 0.44, 0.40, 1 },
     ['PinkyFinger2_R']   = { 0.76, 0.38, 0.35, 1 },
@@ -845,23 +696,26 @@ BoneColors = {
     ['Knee_R']           = { 0.10, 0.45, 0.05, 1 },
     ['Ankle_R']          = { 0.10, 0.45, 0.05, 1 },
     ['Toes_R']           = { 0.10, 0.45, 0.05, 1 },
-    ['Toes_R']           = { 0.10, 0.45, 0.05, 1 },
-
 }
 
-
--- getBoneSide(boneName)
--- function SetJointsColor()
---     for k, v in pairs(JointUuidBoneNameMap) do
---         local ent = Ext.Entity.Get(k)
---         if  BoneColors[v] and HasVisual(ent) then
---             ent.Visual.Visual.ObjectDescs[1].Renderable.ActiveMaterial:SetVector4('Color', BoneColors[v])
---         end
---     end
--- end
-
 local JOINT_IDLE_COLOR = { 1.0, 1.0, 1.0, 0.25 }
-local JOINT_SELECTED_COLOR = { 1.0, 0.95, 0.30, 1.0 }
+
+local HANDLE_COLORS = {
+    All    = { 1.00, 1.00, 1.00, 1 },
+    Thumb  = { 1.00, 0.60, 0.20, 1 },
+    Index  = { 0.20, 0.90, 0.30, 1 },
+    Middle = { 0.20, 0.60, 1.00, 1 },
+    Ring   = { 0.80, 0.30, 1.00, 1 },
+    Pinky  = { 1.00, 0.30, 0.60, 1 },
+}
+
+local PART_HUE = {
+    Spine = { 0.11, 0.20 },
+    ArmL  = { 0.48, 0.72 },
+    ArmR  = { 0.78, 1.00 },
+    LegL  = { 0.24, 0.60 },
+    LegR  = { 0.02, 0.28 },
+}
 
 local function sideOf(name)
     return name:match('_([LR])_') or name:match('_([LR])$')
@@ -889,97 +743,26 @@ local function chainForBone(boneName)
     if not boneName or not BodyBones then return nil end
 
     for _, name in ipairs(BodyBones.Spine) do
-        if name == boneName then
-            return BodyBones.Spine
-        end
+        if name == boneName then return BodyBones.Spine end
     end
 
     local side = sideOf(boneName)
     if not side then return nil end
 
     for _, name in ipairs(BodyBones.Arms) do
-        if name == boneName then
-            return armWithFingers(side)
-        end
+        if name == boneName then return armWithFingers(side) end
     end
     for _, name in ipairs(BodyBones.Hands) do
-        if name == boneName then
-            return armWithFingers(side)
-        end
+        if name == boneName then return armWithFingers(side) end
     end
-
     for _, name in ipairs(BodyBones.Legs) do
-        if name == boneName then
-            return filterSide(BodyBones.Legs, side)
-        end
+        if name == boneName then return filterSide(BodyBones.Legs, side) end
     end
-
     return nil
-end
-
-local HIGHLIGHT_FROM = { 1.00, 0.95, 0.30, 1 }
-local HIGHLIGHT_TO   = { 1.00, 0.35, 0.10, 1 }
-
-local function lerpColor(a, b, t)
-    return {
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-        a[3] + (b[3] - a[3]) * t,
-        a[4] + (b[4] - a[4]) * t,
-    }
-end
-
-local function shadeOf(c, k)
-    return { c[1] * k, c[2] * k, c[3] * k, c[4] }
-end
-
-local function lerpColor(a, b, t)
-    return {
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-        a[3] + (b[3] - a[3]) * t,
-        a[4] + (b[4] - a[4]) * t,
-    }
 end
 
 local function isFinger(name)
     return name:match('Finger') ~= nil
-end
-
-local BRIGHTNESS = 1
-local SHADE_END  = 0.15
-
-local function brightOf(c, k)
-    return {
-        math.min(1, c[1] * k),
-        math.min(1, c[2] * k),
-        math.min(1, c[3] * k),
-        c[4],
-    }
-end
-
-local PART_HUE = {
-    Spine = { 0.11, 0.20 },
-    ArmL  = { 0.48, 0.72 },
-    ArmR  = { 0.78, 1.00 },
-    LegL  = { 0.24, 0.60 },
-    LegR  = { 0.02, 0.28 },
-}
-
-local function hsvToRgb(h, s, v)
-    local i = math.floor(h * 6) % 6
-    local f = h * 6 - math.floor(h * 6)
-    local p = v * (1 - s)
-    local q = v * (1 - s * f)
-    local t = v * (1 - s * (1 - f))
-    local r, g, b
-    if i == 0 then r, g, b = v, t, p
-    elseif i == 1 then r, g, b = q, v, p
-    elseif i == 2 then r, g, b = p, v, t
-    elseif i == 3 then r, g, b = p, q, v
-    elseif i == 4 then r, g, b = t, p, v
-    else r, g, b = v, p, q end
-    return { r, g, b, 1 }
 end
 
 local function partOf(name)
@@ -996,14 +779,21 @@ local function partOf(name)
     return nil
 end
 
-local HANDLE_COLORS = {
-    All    = { 1.00, 1.00, 1.00, 1 },
-    Thumb  = { 1.00, 0.60, 0.20, 1 },
-    Index  = { 0.20, 0.90, 0.30, 1 },
-    Middle = { 0.20, 0.60, 1.00, 1 },
-    Ring   = { 0.80, 0.30, 1.00, 1 },
-    Pinky  = { 1.00, 0.30, 0.60, 1 },
-}
+local function hsvToRgb(h, s, v)
+    local i = math.floor(h * 6) % 6
+    local f = h * 6 - math.floor(h * 6)
+    local p = v * (1 - s)
+    local q = v * (1 - s * f)
+    local t = v * (1 - s * (1 - f))
+    local r, g, b
+    if i == 0 then r, g, b = v, t, p
+    elseif i == 1 then r, g, b = q, v, p
+    elseif i == 2 then r, g, b = p, v, t
+    elseif i == 3 then r, g, b = p, q, v
+    elseif i == 4 then r, g, b = t, p, v
+    else r, g, b = v, p, q end
+    return { r, g, b, 1 }
+end
 
 local function setHandleColors()
     for jointUuid, key in pairs(BoneGizmo.customNames or {}) do
