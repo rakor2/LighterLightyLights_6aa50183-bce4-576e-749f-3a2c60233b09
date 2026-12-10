@@ -1,4 +1,4 @@
-Changelog.currentVersion = '1.17.0.3'
+Changelog.currentVersion = '1.17.0.10'
 Changelog.ChangelogText = {
     {
         version = '1.17.0',
@@ -13,6 +13,7 @@ Changelog.ChangelogText = {
         Attachments are not suppported due to [REDACTED] (maybe I'll find a jank, but I'm done for now).
         As a side effect for boides having better collisions, hair and other attachments with physics
 can interact with arms and other parts (useless anyway).]],
+            [[     Fixed issue with loading old poses]],
         }
     },
     {

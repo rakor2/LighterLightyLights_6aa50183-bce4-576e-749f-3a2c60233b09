@@ -15,20 +15,6 @@ end
 
 
 
-function FindNoesisPhotoMode()
-    for i = 1, 50 do
-        local Root = Ext.UI.GetRoot():Find("ContentRoot"):Child(i)
-        if Root then
-            local s, fileName = pcall(function() return Root.FileName end)
-            if s and fileName == "Pages/PhotoMode.xaml" then
-                return i
-            end
-        end
-    end
-end
-
-
-
 function FindNoesisChildIndex(page)
     for i = 1, 50 do
         local Root = Ext.UI.GetRoot():Find("ContentRoot"):Child(i)
@@ -54,7 +40,7 @@ end
 
 
 
-local function createDummySelectionCheckbox(dummy, dummyId)
+local function CreateDummySelectionCheckbox(dummy, dummyId)
     E.checkAddTarget          = E.checkAddTarget or {}
     E.checkAddTarget[dummyId] = E.grpGizmoDummies:AddCheckbox(dummyId)
 
@@ -65,6 +51,7 @@ local function createDummySelectionCheckbox(dummy, dummyId)
                 local uuid = dummy.Dummy.Entity.Uuid.EntityUuid
 
                 if e.Checked then
+                    _GLL.gizmo:SetActive(true)
                     _GLL.gizmo:AddTarget(dummy.Dummy.Entity)
                 else
                     _GLL.gizmo:RemoveTarget(dummy.Dummy.Entity)
@@ -142,7 +129,7 @@ function InitDummy(dummy)
 
 
         if Mods.GizmoLib then
-            createDummySelectionCheckbox(dummy, dummyId)
+            CreateDummySelectionCheckbox(dummy, dummyId)
         end
 
         local window = CreateDummyFloatingWidget(dummy, name)
@@ -177,21 +164,8 @@ end
 
 
 local function OnPhotoModeTick()
-    -- syncDofDistance()
     UpdateFloatingWidgets()
 end
-
-
-
--- Ext.Entity.OnCreate('PhotoModeSession', function(e)
---     DPrint('LAKJDWBNAWKLJNd')
---     OnTicks(4, function()
---         Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext.Mode = 'Gameplay'
---         _DS(Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext:GetAllProperties())
---         DDump(Ext.UI.GetRoot():Find("ContentRoot"):Child(25).DataContext.Mode)
---     end)
--- end)
-
 
 
 
@@ -261,33 +235,28 @@ local function Race(base)
 end
 
 
+
 function AssignSoftBody(entity)
     if not HasVisual(entity) then return end
 
-    local visual = entity.Visual.Visual
-    local slots = visual.SkeletonSlots
-    local attachments = visual.Attachments
-    if not slots or not slots[1] or not attachments then return end
+    local SkeletonSlots = entity.Visual.Visual.SkeletonSlots
+    local Attachments = entity.Visual.Visual.Attachments
+    if not SkeletonSlots or not SkeletonSlots[1] or not Attachments then return end
 
-    local bodyBase = SkeletonBase(slots[1].Skeleton.SkeletonContent.Name)
-    local bodySoftId = RacesBodiesSoftBodyMap[Race(bodyBase)]
-    if not bodySoftId then return end
+    local Name = SkeletonBase(SkeletonSlots[1].Skeleton.SkeletonContent.Name)
+    local bodyUuid = RacesBodiesSoftBodyMap[Race(Name)]
+    if not bodyUuid then return end
 
-    for k, att in pairs(attachments) do
-        local attSlot = att.Visual and att.Visual.SkeletonSlots and att.Visual.SkeletonSlots[1]
+    for k, Att in pairs(Attachments) do
+        local attSlot = Att.Visual and Att.Visual.SkeletonSlots and Att.Visual.SkeletonSlots[1]
         local attSkeleton = attSlot and attSlot.Skeleton.SkeletonContent
-        local attBase = attSkeleton and SkeletonBase(attSkeleton.Name)
+        local base = attSkeleton and SkeletonBase(attSkeleton.Name)
 
-        local softId = RacesBodiesSoftBodyMap[attBase] or bodySoftId
-
-        if k == 1 or (attBase and attBase == bodyBase) then
-            att.Visual.VisualResource.SoftbodyResourceID = softId
-        elseif attBase and RacesBodiesSoftBodyMap[attBase] then
-            att.Visual.VisualResource.SoftbodyResourceID = RacesBodiesSoftBodyMap[attBase]
+        if k == 1 or base == Name or RacesBodiesSoftBodyMap[base] then
+            Att.Visual.VisualResource.SoftbodyResourceID = RacesBodiesSoftBodyMap[base] or bodyUuid
         end
     end
 end
-
 
 -- function AssignSoftBody2(entity)
 --     -- if HasVisual(entity) then
@@ -333,7 +302,6 @@ function DoSomePhysiscsBS(assign)
 end
 
 
--- a8ed2d1f-4719-42fb-bc8a-080e6e58bfc0
 
 function OnPhotoModeCreate()
     if gizmoLibError then return end
@@ -347,13 +315,13 @@ function OnPhotoModeCreate()
     if E.checkAutoTail  and E.checkAutoTail.Checked  then DisableTailPhysics()  else EnableTailPhysics()  end
     if E.checkAutoTent  and E.checkAutoTent.Checked  then DisableTentPhysics()  else EnableTentPhysics()  end
     if E.checkAutoWings and E.checkAutoWings.Checked then DisableWingsPhysics() else EnableWingsPhysics() end
-    -- if E.checkAutoDick  and E.checkAutoDick.Checked  then DisableDickPhysics()  else EnableDickPhysics()  end
+    if E.checkAutoDick  and E.checkAutoDick.Checked  then DisableDickPhysics()  else EnableDickPhysics()  end
 
-    Helpers.Timer:OnTicks(Settings.pmInitDelay[1], function()
+    OnTicks(Settings.pmInitDelay[1], function()
         DDebug('PHOTOMODE BS START')
 
         if not _GLL.npmi then
-            _GLL.npmi = FindNoesisPhotoMode()
+            _GLL.npmi = FindNoesisChildIndex('PhotoMode')
         end
 
 
@@ -380,6 +348,7 @@ function OnPhotoModeCreate()
         DarkVisionState(E.checkVision.Checked)
         UpdateCharacterInfo(E.comboDummies.SelectedIndex + 1)
 
+
         --- BoneZone
         if boneZoneInit then
             for _, dummy in pairs(Dummies) do
@@ -394,6 +363,12 @@ function OnPhotoModeCreate()
         if Mods.GizmoLib then
             if Settings.autoOpenToolbar and _GLL.gizmo then
                 _GLL.gizmo:SetActive(true)
+            end
+            if not _GLL.gizmo then
+                UI:TempText(nil, [[GIZMO NOT FOUND. TRY PLACING GIZMO LIB WAY ABOVE
+LIGHTY LIGHTS IF YOU HAVEN'T YET]], 500, {1, 0.1, 0.1, 1}, true, 'Error')
+                DError([[GIZMO NOT FOUND. TRY PLACING GIZMO LIB WAY ABOVE LIGHTY LIGHTS IF YOU HAVEN'T YET]])
+                return
             end
         end
 

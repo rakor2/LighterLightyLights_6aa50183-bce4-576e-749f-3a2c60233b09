@@ -725,9 +725,8 @@ function MainTab(p)
                 Template.LightType = lt
                 Template.Color = {1,1,1}
                 Template.Radius = 6
-
+                -- DPrint('Button | Creating with: %s, selected: %s', lt, _GLL.selectedLightType)
                 CreateLight()
-                -- E.checkGroup.Checked = false
             end,
             Tooltip = [[    Creates a light with selected type		]]
         })

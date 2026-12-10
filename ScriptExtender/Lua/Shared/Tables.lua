@@ -223,6 +223,7 @@ MOTD = {
     [[Luna luminosa]],
     [[Estrella de fortuna]],
     [[Cameback to Moscow]],
+    [[Atados por siempre uwu]],
 }
 
 

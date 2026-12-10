@@ -1,6 +1,9 @@
 Anl = {}
 
 
+-- SLIDERS IN PARAMETERS DON"T VISUALLY RESET
+-- finger handles reset wich each drag
+
 if Settings.degenExtendedScriptExtender then
 	if Ext.GameRenderView and Ext.GameRenderView.GetGameRenderView() then
 		DPrint('GameRenderView exists! PagMan')

@@ -54,12 +54,13 @@ local keybindings = {
 
     ll_apply_anl          = function() ApplyParameters() end,
 
-    ll_hide_gobo          = function() hideGobo() end,
+    ll_hide_gobo          = function() HideGobo() end,
 
     ll_toggle_bz_symm     = function()
-        local state = not E.checkSymm.Checked
+        local state = not _GLL.States.bzSymmetry
         _GLL.States.bzSymmetry = state
         E.checkSymm.Checked = state
+        E.checkSymm2.Checked = state
     end,
 
     -- ll_save_pose          = function() end,

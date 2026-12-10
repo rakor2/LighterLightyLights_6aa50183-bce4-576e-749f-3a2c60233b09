@@ -3,4 +3,5 @@ RequireFiles('Client/BS/', {
 	-- 'DevUI',
 	'DocsUI',
 	-- 'Fun',
+	-- 'Draw',
 })

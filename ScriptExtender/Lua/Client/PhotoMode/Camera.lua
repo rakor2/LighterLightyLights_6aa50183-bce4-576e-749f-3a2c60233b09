@@ -9,12 +9,6 @@ function CameraSaveLoadPosition(index)
     if PmCamera then
         CameraPositions[tostring(index)] = Ext.Types.Serialize(ActiveCam.Transform.Transform)
         cameraFov = ActiveCam.Camera.Controller.FOV
-
-        -- {
-        --     Translate = activeCam.Transform.Transform.Translate,
-        --     RotationQuat = activeCam.Transform.Transform.RotationQuat,
-        --     Scale = activeCam.Transform.Transform.Scale,
-        -- }
     end
     return CameraPositions, cameraFov
 end
