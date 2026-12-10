@@ -53,6 +53,7 @@ function BoneZoneTab(p)
         E.txtSelectedBone = p:AddText(boneName)
         wSelectedBone.AlwaysAutoResize = true
 
+
         E.checkSwitchMode2 = p:AddCheckbox('Bone Gizmo mode')
             UI:Config(E.checkSwitchMode2, {
                 Checked = _GLL.States.boneMode,
@@ -65,6 +66,18 @@ function BoneZoneTab(p)
                         _GLL.gizmo:SetActive(true)
                     end
                     _GLL.States.boneMode = e.Checked
+                end
+            })
+
+
+
+        E.checkSymm2 = p:AddCheckbox('Symmetry|Alt+F')
+            UI:Config(E.checkSymm2, {
+                SameLine = false,
+                OnChange = function(e)
+                    _GLL.States.bzSymmetry = e.Checked
+                    E.checkSymm2.Checked = e.Checked
+                    E.checkSymm.Checked = e.Checked
                 end
             })
 
@@ -204,6 +217,7 @@ You can find all races and body types on the BG3 Community Wiki:
     local resetId = UI:CreateConfirmButton(p, E.btnResetBpnes, 'Reset all', function()
         ResetAllBones()
         SetVarValuesToSliders()
+        OnTicks(3, function() UpdateJoints(BoneGizmo.dummy) end)
     end)
         UI:Config(E.btnResetBpnes, {
             OnClick = function()
@@ -265,15 +279,21 @@ Attachments are not suppported due to.
 There's IK and stuff, I believe in you guys, you got it! Good luck!]])
 
 
-
     E.checkBoneGizmo = p:AddCheckbox('Enable bone gizmo')
         UI:Config(E.checkBoneGizmo, {
             SameLine = false,
             OnChange = function(e)
-                if not _GLL.States.inPhotoMode and not _GLL.boneGizmo then e.Checked = false return end
+                if not _GLL.States.inPhotoMode or not _GLL.boneGizmo then e.Checked = false return end
+
+                if Mods.GizmoLib and not _GLL.gizmo then
+                    UI:TempText(nil, [[GIZMO NOT FOUND. TRY PLACING GIZMO LIB WAY ABOVE
+LIGHTY LIGHTS IF YOU HAVEN'T YET]], 500, {1, 0.1, 0.1, 1}, true, 'Error')
+                    DError([[GIZMO NOT FOUND. TRY PLACING GIZMO LIB WAY ABOVE LIGHTY LIGHTS IF YOU HAVEN'T YET]])
+                    e.Checked = false
+                    return
+                end
 
                 _GLL.States.boneMode = true
-
                 wSelectedBone.Visible = e.Checked
 
                 if e.Checked then
@@ -290,6 +310,24 @@ There's IK and stuff, I believe in you guys, you got it! Good luck!]])
                 end
 
                 E.checkSwitchMode2.Checked = e.Checked
+            end
+        })
+
+
+    p:AddSeparator('')
+
+    -- E.btnStuckJoints = p:AddButton('Delete stuck joints')
+    -- E.btnStuckJoints.OnClick = function() Ch.DeleteJoints:SendToServer('all') end
+
+
+    E.btnDeleteStuckJoints = p:AddButton('Delete stuck joints')
+    local resetId = UI:CreateConfirmButton(p, E.btnDeleteStuckJoints, 'Delete stuck joints', function()
+        Ch.DeleteJoints:SendToServer('all')
+    end)
+        UI:Config(E.btnDeleteStuckJoints, {
+            OnClick = function()
+                if not _GLL.States.inPhotoMode then return end
+                UI:Confirm(E.btnDeleteStuckJoints, resetId, 60)
             end
         })
 
@@ -322,7 +360,7 @@ There's IK and stuff, I believe in you guys, you got it! Good luck!]])
     p:AddSeparator('')
 
 
-    E.checkFingerHandles = p:AddCheckbox([[Finger "IK" controls above hands (keep toggling until it's above hands)]])
+    E.checkFingerHandles = p:AddCheckbox([[Finger "IK" controls]])
         UI:Config(E.checkFingerHandles, {
             SameLine = false,
             OnChange = function(e)
@@ -366,7 +404,6 @@ hand/foot will rotate with the whole arm. If it's locked, hand/foot will stay at
     p:AddSeparator('')
 
 
-
     _GLL.States.bzLockRoot = true
 
     E.checkLockRoot = p:AddCheckbox('Lock root')
@@ -376,13 +413,13 @@ hand/foot will rotate with the whole arm. If it's locked, hand/foot will stay at
         })
 
 
-    p:AddText([[Locked root means that root bone will rotate on its own,
+    p:AddText([[Locked root means that root_m bone will rotate on its own,
 and won't rotate whole character]])
 
     p:AddSeparator('')
 
 
-    _GLL.States.bzRootMoveLegs = false
+    _GLL.States.bzRootMoveLegs = true
 
 
     E.checkRootMoveLegs = p:AddCheckbox('Lock legs')
@@ -392,16 +429,23 @@ and won't rotate whole character]])
         })
 
 
-    p:AddText([[Locked legs means that when you move root,
-legs will bend and stick to the "ground".
-Not recommended to use for duo or more poses that you will use in the future,
-because you won't be able to snap them easily. (Because you need root
-to rotate and move whole character)
-Either don't use, or use for solo purposes]])
+    p:AddText([[Locked legs means that when you move root_m,
+legs will bend and stick to the "ground"]])
+
+
+    p:AddSeparator('')
+
+
+    local btnOrigin = p:AddButton('Select Fake dummy root')
+    btnOrigin.OnClick = function() SelectOriginJoint() end
+
+    p:AddText([[Fake dummy root is like that circle in the blender rig.
+Used for moving and rotating characters within the pose]])
 
 
 
     p:AddSeparator('')
+
 
     _GLL.States.boneIKRotationEnabled = true
 
@@ -460,11 +504,28 @@ Either don't use, or use for solo purposes]])
     p:AddSeparator('')
 
 
-    E.btnStuckJoints = p:AddButton('Delete stuck joints')
-    E.btnStuckJoints.OnClick = function() Ch.DeleteJoints:SendToServer('all') end
+    _GLL.States.bzPerformance = true
 
-    local btnOrigin = p:AddButton('Select root (origin)')
-    btnOrigin.OnClick = function() SelectOriginJoint() end
+    E.checkPerfor = p:AddCheckbox('Performance mode')
+        UI:Config(E.checkPerfor, {
+            Checked = _GLL.States.bzPerformance,
+            OnChange = function(e) _GLL.States.bzPerformance = e.Checked end,
+        })
+
+    p:AddSeparator('')
+
+
+
+    _GLL.States.bzHideJoints = true
+
+    E.checkHideJoints = p:AddCheckbox('Hide joints while draging')
+        UI:Config(E.checkHideJoints, {
+            Checked = _GLL.States.bzHideJoints,
+            OnChange = function(e) _GLL.States.bzHideJoints = e.Checked end,
+        })
+
+    p:AddSeparator('')
+
 
     _GLL.States.bzSymmetry = false
 
@@ -473,15 +534,11 @@ Either don't use, or use for solo purposes]])
             SameLine = false,
             OnChange = function(e)
                 _GLL.States.bzSymmetry = e.Checked
-
-                if e.Checked then
-                    -- tab = mainTabBar:AddTabItem('Sym')
-                else
-                    -- tab:Destroy()
-                end
-
+                E.checkSymm2.Checked = e.Checked
             end
         })
+
+
 
     bns = p:AddGroup('Bones')
 
@@ -705,6 +762,7 @@ function BoneZoneSaved(p)
                 end
             end
         })
+
 
 
     E.inputCatName = p:AddInputText('')

@@ -40,7 +40,9 @@ function UpdateDummyCombo(e)
 
         PM.DummyWidgets[dummyId].Window:SetColor('WindowBg', Color)
         SetHighlightColor(PM.DummyWidgets[dummyId].Window)
-
+        OnTicks(20, function()
+            UpdateJoints(BoneGizmo.dummy)
+        end)
     end
 
 

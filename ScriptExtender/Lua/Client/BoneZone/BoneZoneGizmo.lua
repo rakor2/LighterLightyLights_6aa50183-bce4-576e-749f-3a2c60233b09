@@ -6,7 +6,6 @@ local HANDLE_TYPE = Ext.Enums.PhysicsType.Dynamic
 local HANDLE_FLAG = Ext.Enums.PhysicsGroupFlags.Item
 local POSITION_EPS = 0.0001
 local ORIGIN_EPS = 0.001
-local ORIGIN_KEY = 'Origin_M'
 local FINGER_KINDS = { 'All', 'Thumb', 'Index', 'Middle', 'Ring', 'Pinky' }
 local FINGER_HANDLE_UP = 0.18
 local FINGER_HANDLE_STEP = 0.03
@@ -389,9 +388,16 @@ function GetSelectedFingerHandle()
     return bestUuid
 end
 
-local function originTransform(ownerUuid)
+local function originBaseTransform(ownerUuid)
+    local visual = BoneGizmo.dummy and BoneGizmo.dummy.Visual and BoneGizmo.dummy.Visual.Visual
+    local wt = visual and visual.WorldTransform
+    if wt and wt.Translate and wt.RotationQuat then return wt end
     local ent = Ext.Entity.Get(ownerUuid)
-    local t = ent and ent.Transform and ent.Transform.Transform
+    return ent and ent.Transform and ent.Transform.Transform or nil
+end
+
+local function originTransform(ownerUuid)
+    local t = originBaseTransform(ownerUuid)
     if not t then return nil end
 
     local pv = _GLL.PoseValues and _GLL.PoseValues[ownerUuid] and _GLL.PoseValues[ownerUuid]['Root_M_Trans']
@@ -431,8 +437,18 @@ local function updateCustomJoints(transforms)
     end
 end
 
+
+
+_GLL.States.bzPerformance = false
+_GLL.States.bzLockUpdate = false
+
+
+
 function UpdateJoints(entity)
     if not BoneGizmo.ownerUuid then return end
+
+    -- DPrint('UpdateJoints')
+
     local allTransforms = GetAllCollidersPosition(entity or BoneGizmo.dummy)
     local transforms = allTransforms and allTransforms[BoneGizmo.ownerUuid]
     if not transforms then return end
@@ -458,13 +474,23 @@ function JointLoopStop()
 end
 
 local function startJointLoop()
-    Utils:SubUnsubToTick(1, BoneGizmo.syncTickKey, function()
-        BoneGizmo.syncTickCount = BoneGizmo.syncTickCount + 1
-        if BoneGizmo.syncTickCount >= (Settings.bzTickInterval or 10) then
-            BoneGizmo.syncTickCount = 0
-            if BoneGizmo.dummy then UpdateJoints(BoneGizmo.dummy) end
-        end
-    end)
+    if not _GLL.States.bzPerformance then
+        Utils:SubUnsubToTick(1, BoneGizmo.syncTickKey, function()
+            -- DPrint('Just tick')
+            -- if not _GLL.States.bzPerformance then
+                -- DPrint('Not just tick')
+                BoneGizmo.syncTickCount = BoneGizmo.syncTickCount + 1
+                if BoneGizmo.syncTickCount >= (Settings.bzTickInterval or 10) then
+                    BoneGizmo.syncTickCount = 0
+                    if BoneGizmo.dummy then UpdateJoints(BoneGizmo.dummy) end
+                end
+            -- end
+        end)
+    else
+        OnTicks(30, function()
+            UpdateJoints(BoneGizmo.dummy)
+        end)
+    end
 end
 
 local function registerBoneJoint(ownerUuid, boneName, jointUuid, transform, transforms)
@@ -621,7 +647,7 @@ function PopulateJointUuidEntityMap(jointUuid)
     JointUuidEntityMap[jointUuid] = Ext.Entity.Get(jointUuid)
 end
 
-BoneColors = {
+local BoneColors = {
     ['Root_M']    = { 1.00, 0.84, 0.00, 1 },
     ['Spine1_M']  = { 1.00, 0.84, 0.00, 1 },
     ['Spine2_M']  = { 1.00, 0.84, 0.00, 1 },
@@ -842,4 +868,14 @@ function SetJointsColor()
         end
     end
     setHandleColors()
+end
+
+
+function SetJointScale(s)
+    for jointUuid, ent in pairs(JointUuidEntityMap) do
+        -- local ent = Ext.Entity.Get(jointUuid)
+        if ent and HasVisual(ent) then
+            ent.Visual.Visual:SetWorldScale({s, s, s})
+        end
+    end
 end

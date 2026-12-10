@@ -258,11 +258,92 @@ _GLL.PoseValues = {}
 local rad = math.pi / 180
 local Axes = {{1,0,0}, {0,1,0}, {0,0,1}}
 
+local function eulerToQuatOrder(HV, seq)
+    local q = {0, 0, 0, 1}
+    for _, i in ipairs(seq) do
+        q = Ext.Math.QuatMul(q, Ext.Math.QuatRotateAxisAngle({0,0,0,1}, Axes[i], HV[i] * rad))
+    end
+    return q
+end
+
+local function atan2Safe(y, x)
+    if x > 0 then return math.atan(y / x) end
+    if x < 0 and y >= 0 then return math.atan(y / x) + math.pi end
+    if x < 0 then return math.atan(y / x) - math.pi end
+    if y > 0 then return math.pi / 2 end
+    if y < 0 then return -math.pi / 2 end
+    return 0
+end
+
+local function quatToMat(q)
+    local x, y, z, w = q[1], q[2], q[3], q[4]
+    local n = math.sqrt(x*x + y*y + z*z + w*w)
+    x, y, z, w = x/n, y/n, z/n, w/n
+    return {
+        {1 - 2*(y*y + z*z), 2*(x*y - z*w),     2*(x*z + y*w)},
+        {2*(x*y + z*w),     1 - 2*(x*x + z*z), 2*(y*z - x*w)},
+        {2*(x*z - y*w),     2*(y*z + x*w),     1 - 2*(x*x + y*y)},
+    }
+end
+
+local function quatToEulerZYX(q)
+    local R = quatToMat(q)
+    local sy = math.max(-1, math.min(1, -R[3][1]))
+    local y = math.asin(sy)
+    local x, z
+    if math.abs(sy) < 0.9999 then
+        x = atan2Safe(R[3][2], R[3][3])
+        z = atan2Safe(R[2][1], R[1][1])
+    else
+        x = 0
+        z = atan2Safe(-R[1][2], R[2][2])
+    end
+    return { x / rad, y / rad, z / rad }
+end
+
 function EulerToQuat(HV)
     local qx = Ext.Math.QuatRotateAxisAngle({0,0,0,1}, Axes[1], HV[1] * rad)
     local qy = Ext.Math.QuatRotateAxisAngle({0,0,0,1}, Axes[2], HV[2] * rad)
     local qz = Ext.Math.QuatRotateAxisAngle({0,0,0,1}, Axes[3], HV[3] * rad)
     return Ext.Math.QuatMul(Ext.Math.QuatMul(qz, qy), qx)
+end
+
+--- Jank to fix my promt engineering fuck up pepeLaugh
+function DetectEulerOrder(pose)
+    local votes = { xyz = 0, zyx = 0 }
+    local seqs = { xyz = {1, 2, 3}, zyx = {3, 2, 1} }
+    for varName, v in pairs(pose) do
+        if varName:find('_Rot$') and type(v) == 'table' and v.HumanValue and v.Quats and #v.HumanValue >= 3 then
+            for name, seq in pairs(seqs) do
+                local q = eulerToQuatOrder(v.HumanValue, seq)
+                local dot = 0
+                for i = 1, 4 do dot = dot + q[i] * v.Quats[i] end
+                if math.abs(dot) > 0.999 then votes[name] = votes[name] + 1 end
+            end
+        end
+    end
+    return votes.xyz > votes.zyx and 'xyz' or 'zyx'
+end
+
+function ConvertPoseToZYX(pose)
+    for varName, v in pairs(pose) do
+        if varName:find('_Rot$') and type(v) == 'table' then
+            if v.Quats then
+                v.HumanValue = quatToEulerZYX(v.Quats)
+            elseif v.HumanValue and #v.HumanValue >= 3 then
+                local q = eulerToQuatOrder(v.HumanValue, {1, 2, 3})
+                v.Quats = q
+                v.HumanValue = quatToEulerZYX(q)
+            end
+        end
+    end
+end
+
+function LoadPoseTable(pose)
+    if DetectEulerOrder(pose) == 'xyz' then
+        ConvertPoseToZYX(pose)
+    end
+    return pose
 end
 
 
@@ -281,7 +362,7 @@ function SetValueToVarAndTableIt(varName, value, type)
         _GLL.PoseValues[characterUuid][varName]['HumanValue'] = value
     else
         if type == 'gizmo' then
-            local Euler = Helpers.Math.QuatToEuler(value)
+            local Euler = quatToEulerZYX(value)
             _GLL.PoseValues[characterUuid][varName]['Quats']      = value
             _GLL.PoseValues[characterUuid][varName]['HumanValue'] = Euler
             newValue = value
@@ -495,6 +576,7 @@ function ResetBonesForCategory(boneGroupName, boneCategory)
             end
         end
     end
+    OnTicks(10, function() UpdateJoints(BoneGizmo.dummy) end)
     SetVarValuesToSliders()
     if uuid then HistorySnapshotIK() end
 end
@@ -532,6 +614,7 @@ function ResetBonesForGroup(boneGroupName)
             end
         end
     end
+    OnTicks(10, function() UpdateJoints(BoneGizmo.dummy) end)
     SetVarValuesToSliders()
     if uuid then HistorySnapshotIK() end
 end
@@ -812,6 +895,8 @@ function createBoneSlider(parent, boneName, axis)
                     SetSymmetry(characterUuid, varName, Config.index, e.Value[1])
                 end
             end
+
+            OnTicks(3, function() UpdateJoints(BoneGizmo.dummy) end)
 
             Utils:AntiSpam(400, function()
                 DDebug('BONE SNAPSHOTTED')
@@ -1497,10 +1582,11 @@ function CreatePoseButton(catName, poseName)
                 end
                 if not PoseFile then return DPrint('Pose file not found: ' .. poseName) end
                 local SavedPose = Ext.Json.Parse(PoseFile)
-                _GLL.PoseValues[getSelectedDummyOwnerUuid()] = SavedPose
+                _GLL.PoseValues[getSelectedDummyOwnerUuid()] = LoadPoseTable(SavedPose)
 
                 _GLL.currentPose = poseName
 
+                OnTicks(10, function() UpdateJoints(BoneGizmo.dummy) end)
                 SetVarValuesToSliders()
                 SetValuesToVars()
             end
@@ -1553,6 +1639,7 @@ function ApplyPoseMask(poseName, catName)
         end
     end
 
+    OnTicks(3, function() UpdateJoints(BoneGizmo.dummy) end)
     SetVarValuesToSliders()
 end
 
@@ -1673,6 +1760,7 @@ function ApplyProportionalIK(chain, axisDelta, axisIndex)
         end
     end
     SetVarValuesToSliders()
+    OnTicks(3, function() UpdateJoints(BoneGizmo.dummy) end)
 end
 
 
@@ -2073,7 +2161,7 @@ function BZ.QuickLoad()
     end
     if not PoseFile then return DPrint('Pose file not found: ' .. poseName) end
     local SavedPose = Ext.Json.Parse(PoseFile)
-    _GLL.PoseValues[getSelectedDummyOwnerUuid()] = SavedPose
+    _GLL.PoseValues[getSelectedDummyOwnerUuid()] = LoadPoseTable(SavedPose)
 
     _GLL.currentPose = poseName
 
@@ -2214,6 +2302,7 @@ local function ApplyDiff(uuid, entry, direction)
 
     SetVarValuesToSliders()
     SetValuesToVars()
+    OnTicks(5, function() UpdateJoints(BoneGizmo.dummy) end)
 end
 
 

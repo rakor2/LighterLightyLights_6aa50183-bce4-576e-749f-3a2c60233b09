@@ -241,6 +241,7 @@ function RegisterNewLight(uuid, lightType)
 
     UpdateCreatedLightsCombo()
     E.comboIHateCombos.SelectedIndex = #E.comboIHateCombos.Options - 1
+    return name
 end
 
 
@@ -281,98 +282,81 @@ end
 
 
 function CreateLight(uuid)
-    -- AntiSpamOnTicks(0, function()
-        -- _GLL.States.allowLightCreation = false
-        -- E.btnCreate2.Disabled = true
+    local Position, source = GetSourcePositionCl()
+    if not Position or not Position[1] or not Position[2] or not Position[3] then DError('No position, type: %s', source) return false end
 
-        local Position, source = GetSourcePositionCl()
-        if not Position then DError('No position, type: %s', source) return false end
+    local lightType = _GLL.selectedLightType or 'Point'
 
-        local lightType = _GLL.selectedLightType or 'Point'
+    local Data = {
+        uuid = uuid or nil,
+        lightType = lightType,
+        Position  = Position,
+    }
 
-        local Data = {
-            uuid = uuid or nil,
-            lightType = lightType,
-            Position  = Position,
-        }
+    Ch.CreateLight:RequestToServer(Data, function(Response)
+        if not Response or not Response[2] then return end
 
-        -- DPrint('pre callback')
+        local newUuid = Response[2]
+        local newMarkerUuid = Response[3]
 
+        _GLL.CreatedLightsServer = Response[1]
+        _GLL.selectedUuid = newUuid
+        _GLL.markerUuid = newMarkerUuid
 
-        Ch.CreateLight:RequestToServer(Data, function(Response)
-            if Response then
-                _GLL.CreatedLightsServer = Response[1]
-                _GLL.selectedUuid        = Response[2]
-                _GLL.markerUuid          = Response[3]
+        _GLL.LightParametersClient[newUuid] = {LightType = EnumLighType[lightType]}
 
-                local s, err = pcall(function()
-                    -- xd = xd + 1
-                    -- if xd == 5 then
-                    --     assert(false)
-                    -- end
+        local s, err = xpcall(function()
+            local name = RegisterNewLight(newUuid, lightType)
 
-                    -- if not Response then
-                        -- _GLL.States.allowLightCreation = true
-                        -- E.btnCreate2.Disabled = false
-                        -- return
-                    -- end
+            OnTicks(10 + (Settings.lightCreateDelay or 0), function()
+                local s, err2 = xpcall(function()
+                    _GLL.selectedUuid = newUuid
+                    _GLL.selectedEntity = Ext.Entity.Get(newUuid)
 
-                    -- DPrint('callback')
+                    SetLightType(EnumLighType[lightType])
+                    _GLL.LightParametersClient[newUuid].LightType = EnumLighType[lightType]
 
-                    RegisterNewLight(_GLL.selectedUuid, lightType)
+                    if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
+                        E.checkStick.Checked = false
+                        StickToCamera()
+                    end
 
-                    OnTicks(10 + Settings.lightCreateDelay, function()
-                        _GLL.LightParametersClient[_GLL.selectedUuid] = {}
-
-                        _GLL.selectedEntity = Ext.Entity.Get(_GLL.selectedUuid)
-
-                        SetLightType(EnumLighType[lightType])
-                        _GLL.LightParametersClient[_GLL.selectedUuid].LightType = EnumLighType[lightType]
-
-                        if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
-                            E.checkStick.Checked = false
-                            StickToCamera()
-                        end
-
-                        if Position then
-                            local x, y, z = table.unpack(Position)
-                            UpdateElements(_GLL.selectedUuid)
-                            UpdateTranformInfo(x, y, z, 90, 0, 0)
-                            if Settings.markerOff then ToggleMarker(_GLL.markerUuid) end
-                        else
-                            local txtError = E.grpErr:AddText('An error occured. No position found.')
-                            OnTicks(200, function()
-                                Imgui.ClearChildren(E.grpErr)
+                    if Position then
+                        local x, y, z = table.unpack(Position)
+                        UpdateElements(newUuid)
+                        UpdateTranformInfo(x, y, z, 90, 0, 0)
+                        if Settings.markerOff and newMarkerUuid then
+                            OnTicks(2, function()
+                                ToggleMarker(newMarkerUuid)
                             end)
-                            Ch.Source:SendToServer(GetSourcePositionCl())
                         end
+                    else
+                        local txtError = E.grpErr:AddText('An error occured. No position found.')
+                        OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+                        Ch.Source:SendToServer(GetSourcePositionCl())
+                    end
+                end, debug.traceback)
 
-                    end)
-                end)
-
-                if s then
-                    Imgui.ClearChildren(E.grpErr)
+                if not s then
+                    DPrint('CreateLight | err2: %s', err2)
+                    DDump(err2)
+                    DeleteLightJank(newUuid)
                 end
+            end)
+        end, debug.traceback)
 
-                if err then
-                    DPrint('NO LIGTH CREATED NOT XD')
-                    local txtError = E.grpErr:AddText('An error occured. The game cant keep up.')
-                    DeleteLightJank(Response[2])
-                    -- _GLL.States.allowLightCreation = true
-                    -- E.btnCreate2.Disabled = false
-                    DDump(err)
-                    OnTicks(200, function()
-                        Imgui.ClearChildren(E.grpErr)
-                    end)
-                    return false
-                end
-            end
-        end)
-        -- OnTicks(10, function()
-        -- _GLL.States.allowLightCreation = true
-        -- E.btnCreate2.Disabled = false
-        -- end)
-    -- end)
+        if s then
+            Imgui.ClearChildren(E.grpErr)
+        else
+            DPrint('NO LIGHT CREATED NOT XD')
+            local txtError = E.grpErr:AddText('An error occured. The game cant keep up.')
+            DeleteLightJank(newUuid)
+            DDump(err)
+            OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+            return false
+        end
+
+    end)
     return true
 end
 
@@ -381,102 +365,85 @@ end
 --- TBD: remove some DUPLICATIONS HAHAHAHAH GET IT????? LMAOOOOOOOOOOOOOOOOOO
 function DuplicateLight()
     if not next(_GLL.LightParametersClient) then CreateLight() return end
-    -- AntiSpamOnTicks(10, function()
-        if _GLL.States.allowLightCreation and _GLL.selectedUuid then
-            -- _GLL.States.allowLightCreation = false
-            -- E.btnCreate2.Disabled = true
+    if not (_GLL.States.allowLightCreation and _GLL.selectedUuid) then return end
 
-            local prevoiusUuid = _GLL.selectedUuid
-            local OrigLight = _GLL.LightParametersClient[prevoiusUuid]
-
-            Ch.DuplicateLight:RequestToServer(Data, function (Response)
-                local s, err = pcall(function()
-                    _GLL.selectedUuid = Response[2]
-                    if Response then
-                        _GLL.CreatedLightsServer = Response[1]
-                        _GLL.LightParametersClient[_GLL.selectedUuid] = _GLL.LightParametersClient[_GLL.selectedUuid] or {}
-
-                        -- DPrint('Orign type: %s', OrigLight.LightType)
-
-                        local lightTypeOld = OrigLight.LightType
-
-                        RegisterNewLight(_GLL.selectedUuid, EnumLighType[lightTypeOld])
-
-                        if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
-                            E.checkStick.Checked = false
-                            StickToCamera()
-                        end
-
-                        local x,y,z     = table.unpack(Response[3].Translate)
-                        local rx,ry,rz  = table.unpack(Response[3].HumanRotation)
-                        local OrigOrbit = _GLL.OrbitDragValues[prevoiusUuid]
-                        local OrigRot   = _GLL.RotDragValues[prevoiusUuid]
-
-                        if OrigOrbit then
-                            _GLL.OrbitDragValues[_GLL.selectedUuid] = {OrigOrbit[1], OrigOrbit[2], OrigOrbit[3]}
-                        end
-
-                        if OrigRot then
-                            _GLL.RotDragValues[_GLL.selectedUuid] = {OrigRot[1], OrigRot[2], OrigRot[3]}
-                        end
+    local prevoiusUuid = _GLL.selectedUuid
+    local sourceLight = _GLL.LightParametersClient[prevoiusUuid]
 
 
-                         --- Can be 13, but just in case it's 15
-                        OnTicks(13, function ()
-                            _GLL.selectedEntity = Ext.Entity.Get(_GLL.selectedUuid)
+    local OrigLight = table.deepCopy(sourceLight)
 
-                            --- TBD: perhaps as a separate function? But what's the point?
-
-                            SetLightType(OrigLight.LightType)
-                            SetLightColor(OrigLight.Color)
-                            SetLightIntensity(OrigLight.Intensity)
-                            SetLightRadius(OrigLight.Radius)
-                            SetLightOuterAngle(OrigLight.SpotLightOuterAngle)
-                            SetLightInnerAngle(OrigLight.SpotLightInnerAngle)
-
-                            SetLightDirectionalParameters('DirectionLightAttenuationEnd', OrigLight.DirectionLightAttenuationEnd)
-                            SetLightDirectionalParameters('DirectionLightAttenuationFunction', OrigLight.DirectionLightAttenuationFunction)
-                            SetLightDirectionalParameters('DirectionLightAttenuationSide', OrigLight.DirectionLightAttenuationSide)
-                            SetLightDirectionalParameters('DirectionLightAttenuationSide2', OrigLight.DirectionLightAttenuationSide2)
-                            SetLightDirectionalParameters('DirectionLightDimensions', OrigLight.DirectionLightDimensions)
-
-
-                            SetLightFill(OrigLight.Flags)
-                            SetLightScattering(OrigLight.ScatteringIntensityScale)
-                            SetLightEdgeSharp(OrigLight.EdgeSharpening)
-
-                            SetLightChannel(OrigLight.SliderLightChannelFlag)
-
-                            OnTicks(2, function ()
-                                UpdateElements(_GLL.selectedUuid)
-                                UpdateTranformInfo(x, y, z, rx, ry, rz)
-                            end)
-                        end)
-                    end
-                end)
-                if s then
-                    Imgui.ClearChildren(E.grpErr)
-                end
-                if err then
-                    DPrint('NO LIGTH CREATED NOT XD')
-                    local txtError = E.grpErr:AddText('An error occured. Last light was no')
-                    OnTicks(200, function()
-                        Imgui.ClearChildren(E.grpErr)
-                    end)
-                    DPrint(Response[2])
-                    DeleteLightJank(Response[2])
-                    -- _GLL.States.allowLightCreation = true
-                    -- E.btnCreate2.Disabled = false
-                    DDump(err)
-                end
-            end)
-            -- OnTicks(100, function()
-                -- _GLL.States.allowLightCreation = true
-                -- E.btnCreate2.Disabled = false
-            -- end)
+    Ch.DuplicateLight:RequestToServer(Data, function(Response)
+        if not Response then
+            return
         end
-    -- end)
+
+        local s, err = pcall(function()
+            local newUuid = Response[2]
+
+            _GLL.selectedUuid = newUuid
+            _GLL.CreatedLightsServer = Response[1]
+            _GLL.LightParametersClient[newUuid] = _GLL.LightParametersClient[newUuid] or {}
+
+            local lightTypeOld = OrigLight.LightType
+            local name = RegisterNewLight(newUuid, EnumLighType[lightTypeOld])
+
+            if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
+                E.checkStick.Checked = false
+                StickToCamera()
+            end
+
+            -- DPrint('DuplicateLight | Name: %s, Old type: %s', name, lightTypeOld)
+
+            local x, y, z = table.unpack(Response[3].Translate)
+            local rx, ry, rz = table.unpack(Response[3].HumanRotation)
+            local OrigOrbit = _GLL.OrbitDragValues[prevoiusUuid]
+            local OrigRot = _GLL.RotDragValues[prevoiusUuid]
+
+            if OrigOrbit then _GLL.OrbitDragValues[newUuid] = {OrigOrbit[1], OrigOrbit[2], OrigOrbit[3]} end
+            if OrigRot then _GLL.RotDragValues[newUuid] = {OrigRot[1], OrigRot[2], OrigRot[3]} end
+
+            OnTicks(13, function()
+                _GLL.selectedEntity = Ext.Entity.Get(newUuid)
+
+                SetLightType(OrigLight.LightType)
+                SetLightColor(OrigLight.Color)
+                SetLightIntensity(OrigLight.Intensity)
+                SetLightRadius(OrigLight.Radius)
+                SetLightOuterAngle(OrigLight.SpotLightOuterAngle)
+                SetLightInnerAngle(OrigLight.SpotLightInnerAngle)
+
+                SetLightDirectionalParameters('DirectionLightAttenuationEnd', OrigLight.DirectionLightAttenuationEnd)
+                SetLightDirectionalParameters('DirectionLightAttenuationFunction', OrigLight.DirectionLightAttenuationFunction)
+                SetLightDirectionalParameters('DirectionLightAttenuationSide', OrigLight.DirectionLightAttenuationSide)
+                SetLightDirectionalParameters('DirectionLightAttenuationSide2', OrigLight.DirectionLightAttenuationSide2)
+                SetLightDirectionalParameters('DirectionLightDimensions', OrigLight.DirectionLightDimensions)
+
+                SetLightFill(OrigLight.Flags)
+                SetLightScattering(OrigLight.ScatteringIntensityScale)
+                SetLightEdgeSharp(OrigLight.EdgeSharpening)
+                SetLightChannel(OrigLight.SliderLightChannelFlag)
+
+                OnTicks(2, function()
+                    UpdateElements(newUuid)
+                    UpdateTranformInfo(x, y, z, rx, ry, rz)
+                end)
+            end)
+        end)
+
+        if s then Imgui.ClearChildren(E.grpErr) end
+
+        if err then
+            DPrint('NO LIGHT CREATED NOT XD')
+            local txtError = E.grpErr:AddText('An error occured. Last light was not created.')
+            OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+            DPrint(Response[2])
+            DeleteLightJank(Response[2])
+            DDump(err)
+        end
+    end)
 end
+
 
 
 function DeleteLight(uuid)
@@ -710,14 +677,16 @@ end)
 
 _GLL.States.markerToggled = false
 
+
+
 function ToggleMarker(uuid)
     local newScaleX
     local entity = Ext.Entity.Get(uuid)
 
-    if entity and entity.Visual then
+    if entity and entity.Visual and entity.Visual.Visual then
         local scaleX = entity.Visual.Visual.WorldTransform.Scale[1]
         newScaleX = scaleX == 0 and Settings.markerScale or 0
-        entity.Visual.Visual:SetWorldScale({newScaleX,newScaleX,newScaleX})
+        entity.Visual.Visual:SetWorldScale({newScaleX, newScaleX, newScaleX})
         _GLL.States.markerToggled = not _GLL.States.markerToggled
     end
 end
