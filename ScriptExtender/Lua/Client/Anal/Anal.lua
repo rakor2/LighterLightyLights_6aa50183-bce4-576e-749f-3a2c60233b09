@@ -1,6 +1,9 @@
 Anl = {}
 
 
+-- SLIDERS IN PARAMETERS DON"T VISUALLY RESET
+-- finger handles reset wich each drag
+
 if Settings.degenExtendedScriptExtender then
 	if Ext.GameRenderView and Ext.GameRenderView.GetGameRenderView() then
 		DPrint('GameRenderView exists! PagMan')
@@ -14,6 +17,7 @@ end
 local LTN_Templates, ATM_Templates = Ext.Require('Shared/Anal/ATM_LTN_Templates.lua')
 local CONFIG, ATM_ORDER, LTN_ORDER, IGNORE_PARAMS, RANDOM_EXCLUDE = GetANLbsTemporary()
 local Res = Ext.Require('Client/Anal/Resources.lua')
+
 
 Anl.LightingOrder, Anl.AtmosphereOrder = Ext.Require('Client/Anal/AnalOrders.lua')
 Anl.IgnoreParams = Ext.Require('Client/Anal/AnalIgnored.lua')
@@ -490,8 +494,10 @@ function Anl.ResetValues(resourceType, all)
 	else
 		if all then
 			for _, uuid in pairs(Anl[resourceType .. 'Templates']) do
-				local CachedTable = ZipBomb['Cached' .. resourceType][uuid][2]
-				Ext.Types.Unserialize(Resource:GetResource(uuid, resourceType), CachedTable)
+				if ZipBomb['Cached' .. resourceType][uuid] then
+					local CachedTable = ZipBomb['Cached' .. resourceType][uuid][2]
+					Ext.Types.Unserialize(Resource:GetResource(uuid, resourceType), CachedTable)
+				end
 			end
 		else
 			local uuid = Anl[resourceType .. 'Templates'][Anl['Current' .. resourceType]]
@@ -503,8 +509,6 @@ function Anl.ResetValues(resourceType, all)
 		Anl.UpdateControlValues(resourceType)
 	end
 end
-
-
 
 --- TBD: Combine random all and smol randoms
 function RandomAll(resourceType)
@@ -598,7 +602,9 @@ function Anl.CreateParameterControls(Tbl, parent)
 	local LOG
 	local resourceType = ResolveObjectType(Tbl)
 
-	local W = E.Anl.Widgets --- Speed
+	E.Anl.Widgets[resourceType] = E.Anl.Widgets[resourceType] or {}
+
+	local W = E.Anl.Widgets[resourceType] --- Speed
 
 	for _, path in ipairs(Anl[resourceType .. 'Order']) do
 		if not Anl.IgnoreParams[path] then
@@ -663,7 +669,7 @@ function Anl.CreateParameterControls(Tbl, parent)
 
 										elseif valueType == 'string' then
 											if parameterPath:find('Coverage') then
-												local rng = Ext.Math.Random(1, #Coverage)
+												local rng = Ext.Math.Random(1, #Res.Coverage)
 												local uuid = Res.Coverage[rng]
 											elseif parameterPath:find('Tears') then
 											elseif parameterPath:find('AlbedoTex') then
@@ -790,29 +796,52 @@ function Anl.UpdateControlValues(resourceType, uuid)
 			local valueType = IsValueble(value)
 
 			if valueType == 'boolean' then
-				E.Anl.Widgets[path].Checked = value
+				E.Anl.Widgets[resourceType][path].Checked = value
 
 			elseif valueType == 'table' then
-				local widgetType = ResolveObjectType(E.Anl.Widgets[path])
+				local widgetType = ResolveObjectType(E.Anl.Widgets[resourceType][path])
 				if widgetType == 'ColorEdit' then
 					local Value = {value[1], value[2], value[3], 1}
-					E.Anl.Widgets[path].Color = Value
+					E.Anl.Widgets[resourceType][path].Color = Value
 
 				elseif value[1] and value[2] and not value[3] then
-					E.Anl.Widgets[path].Value = {value[1], value[2], 0, 0}
+					E.Anl.Widgets[resourceType][path].Value = {value[1], value[2], 0, 0}
 
 				else
-					E.Anl.Widgets[path].Value = value
+					E.Anl.Widgets[resourceType][path].Value = value
 				end
 
 			elseif valueType == 'string' then
-				E.Anl.Widgets[path].Text = value
+				E.Anl.Widgets[resourceType][path].Text = value
 
 			elseif valueType == 'number' then
-				E.Anl.Widgets[path].Value = {value, 0,0,0}
+				E.Anl.Widgets[resourceType][path].Value = {value, 0,0,0}
 			end
 		end
 	end
+end
+
+
+function Anl.FilterParameters(searchText, resourceType)
+    for path, widget in pairs(E.Anl.Widgets[resourceType]) do
+        local label = widget.Label:lower():gsub('_', ' ')
+        widget.Visible = searchText == '' or label:find(searchText, 1, true) ~= nil
+    end
+
+    if searchText ~= '' then
+        for path, widget in pairs(E.Anl.Widgets[resourceType]) do
+            if widget.Visible then
+                local parentPath = path:match('(.+)%.[^.]+')
+
+                while parentPath do
+                    if E.Anl.Widgets[resourceType][parentPath] then
+                        E.Anl.Widgets[resourceType][parentPath].Visible = true
+                    end
+                    parentPath = parentPath:match('(.+)%.[^.]+')
+                end
+            end
+        end
+    end
 end
 
 

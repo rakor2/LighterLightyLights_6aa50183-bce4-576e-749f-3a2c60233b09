@@ -6,6 +6,8 @@ _GLL.RotDragValues   = {}
 
 DRAG_SENSE = 100
 
+_GLL.selectedLightType = Settings.defaultLightType
+
 
 local EnumFuncType = {
     [0] = 'Linear',
@@ -29,10 +31,13 @@ local EnumChannelBits = {
 }
 
 
-local EnumLighType = {
+EnumLighType = {
     [0] = 'Point',
     [1] = 'Spotlight',
     [2] = 'Directional',
+    ['Point'] = 0,
+    ['Spotlight'] = 1,
+    ['Directional'] = 2,
 }
 
 
@@ -44,9 +49,9 @@ local EnumLighTypeDecypher = {
 
 
 Ch.WhenLevelGameplayStarted:SetHandler(function(Data)
-    Helpers.Timer:OnTicks(100, function()
+    OnTicks(100, function()
         if POGGERS then
-            _GLL.SourceTranslate = getSourcePositionCl()
+            _GLL.SourceTranslate = GetSourcePositionCl()
             Ext.Stats.GetStatsManager().ExtraData["PhotoModeCameraFloorDistance"] = -99887766
             Ext.Stats.GetStatsManager().ExtraData["PhotoModeCameraRange"] = 11223344
             CharacterLightSetupState(Settings.lightSetupState)
@@ -58,8 +63,8 @@ end)
 
 
 Ext.Events.ResetCompleted:Subscribe(function()
-    Helpers.Timer:OnTicks(100, function()
-        _GLL.SourceTranslate = getSourcePositionCl()
+    OnTicks(100, function()
+        _GLL.SourceTranslate = GetSourcePositionCl()
     end)
     CharacterLightSetupState(Settings.lightSetupState)
     -- DisplayBlockedLevel()
@@ -127,7 +132,7 @@ end
 
 
 function getDummyOwnerUuid(entity)
-    if entity and entity.Dummy then
+    if entity and entity.Dummy and entity.Dummy.Entity and entity.Dummy.Entity.Uuid then
         local characterUuid = entity.Dummy.Entity.Uuid.EntityUuid
         if characterUuid then
             return characterUuid
@@ -166,7 +171,7 @@ function getSelectedDummyOwnerUuid()
     then
         local entity = _GLL.DummyNameMap[E.cmbBoneDummies.Options[selectedCharacter]]
         if entity then
-            local characterUuid = entity.Dummy.Entity.Uuid.EntityUuid
+            local characterUuid = entity.Dummy.Entity and entity.Dummy.Entity.Uuid and entity.Dummy.Entity.Uuid.EntityUuid
             if characterUuid then
                 return characterUuid
             end
@@ -182,6 +187,7 @@ function SelectLight()
     _GLL.selectedEntity    = getSelectedEntity()
     _GLL.selectedUuid      = getSelectedUuid()
     _GLL.selectedLightType = getSelectedLightType()
+
 
     Ch.SelectedLight:SendToServer(_GLL.selectedUuid)
 
@@ -213,7 +219,7 @@ function UpdateCreatedLightsCombo()
     E.comboIHateCombos.Options  = _GLL.LightsNames
     E.comboIHateCombos2.Options = _GLL.LightsNames
 
-    Helpers.Timer:OnTicks(5, function ()
+    OnTicks(5, function ()
         local lightName = getSelectedLightName() or 'None'
         if lightName then selectedLightNotification.Label = lightName end
     end)
@@ -223,6 +229,7 @@ end
 
 function RegisterNewLight(uuid, lightType)
     nameIndex = nameIndex + 1
+    local lightType = lightType or _GLL.selectedLightType
     local name = '+' .. ' ' .. '#' .. nameIndex .. ' ' .. lightType
 
     table.insert(_GLL.LightsUuidNameMap, {
@@ -234,6 +241,7 @@ function RegisterNewLight(uuid, lightType)
 
     UpdateCreatedLightsCombo()
     E.comboIHateCombos.SelectedIndex = #E.comboIHateCombos.Options - 1
+    return name
 end
 
 
@@ -245,7 +253,7 @@ end
 
 
 
-function getSourcePositionCl()
+function GetSourcePositionCl()
     local source
 
     if E.checkOriginSrc and E.checkOriginSrc.Checked then
@@ -273,207 +281,169 @@ end
 
 
 
-lightType = Settings.defaultLightType ---TBD: remove this
-
--- local xd = 0
-
 function CreateLight(uuid)
-    AntiSpamOnTicks(10, function()
-        _GLL.States.allowLightCreation = false
-        E.btnCreate2.Disabled = true
+    local Position, source = GetSourcePositionCl()
+    if not Position or not Position[1] or not Position[2] or not Position[3] then DError('No position, type: %s', source) return false end
 
-        local Position, source = getSourcePositionCl()
-        if not Position then DPrint('No position, type: %s', source) end
+    local lightType = _GLL.selectedLightType or 'Point'
 
-        local Data = {
-            uuid = uuid or nil,
-            lightType = lightType or 'Point',
-            Position  = Position,
-        }
+    local Data = {
+        uuid = uuid or nil,
+        lightType = lightType,
+        Position  = Position,
+    }
 
-        Ch.CreateLight:RequestToServer(Data, function(Response)
-            _GLL.CreatedLightsServer = Response[1]
-            _GLL.selectedUuid        = Response[2]
-            _GLL.markerUuid          = Response[3]
+    Ch.CreateLight:RequestToServer(Data, function(Response)
+        if not Response or not Response[2] then return end
 
-            local s, err = pcall(function()
-                -- xd = xd + 1
-                -- if xd == 5 then
-                --     assert(false)
-                -- end
+        local newUuid = Response[2]
+        local newMarkerUuid = Response[3]
 
-                if not Response then
-                    _GLL.States.allowLightCreation = true
-                    -- E.btnCreate2.Disabled = false
-                    return
-                end
+        _GLL.CreatedLightsServer = Response[1]
+        _GLL.selectedUuid = newUuid
+        _GLL.markerUuid = newMarkerUuid
 
-                Helpers.Timer:OnTicks(10 + Settings.lightCreateDelay, function()
-                    _GLL.LightParametersClient[_GLL.selectedUuid] = {}
-                    _GLL.selectedEntity = Ext.Entity.Get(_GLL.selectedUuid)
+        _GLL.LightParametersClient[newUuid] = {LightType = EnumLighType[lightType]}
 
+        local s, err = xpcall(function()
+            local name = RegisterNewLight(newUuid, lightType)
 
+            OnTicks(10 + (Settings.lightCreateDelay or 0), function()
+                local s, err2 = xpcall(function()
+                    _GLL.selectedUuid = newUuid
+                    _GLL.selectedEntity = Ext.Entity.Get(newUuid)
 
-                    Helpers.Timer:OnTicks(8 + Settings.lightCreateDelay, function()
-                        local Types = {Spotlight = 1, Directional = 2}
-                        SetLightType(Types[lightType] or 0)
-                        _GLL.selectedLightType = lightType
-                    end)
-
-                    RegisterNewLight(_GLL.selectedUuid, lightType)
+                    SetLightType(EnumLighType[lightType])
+                    _GLL.LightParametersClient[newUuid].LightType = EnumLighType[lightType]
 
                     if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
                         E.checkStick.Checked = false
                         StickToCamera()
                     end
 
-                    Helpers.Timer:OnTicks(10 + Settings.lightCreateDelay, function()
-                        if Position then
-                            local x, y, z = table.unpack(Position)
-                            UpdateElements(_GLL.selectedUuid)
-                            UpdateTranformInfo(x, y, z, 90, 0, 0)
-                            _GLL.States.allowLightCreation = true
-                            E.btnCreate2.Disabled = false
-                            if Settings.markerOff then ToggleMarker(_GLL.markerUuid) end
-                        else
-                            local txtError = E.grpErr:AddText('An error occured. No position found.')
-                            OnTicks(200, function()
-                                Imgui.ClearChildren(E.grpErr)
+                    if Position then
+                        local x, y, z = table.unpack(Position)
+                        UpdateElements(newUuid)
+                        UpdateTranformInfo(x, y, z, 90, 0, 0)
+                        if Settings.markerOff and newMarkerUuid then
+                            OnTicks(2, function()
+                                ToggleMarker(newMarkerUuid)
                             end)
-                            Ch.Source:SendToServer(getSourcePositionCl())
                         end
-                    end)
-                end)
+                    else
+                        local txtError = E.grpErr:AddText('An error occured. No position found.')
+                        OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+                        Ch.Source:SendToServer(GetSourcePositionCl())
+                    end
+                end, debug.traceback)
+
+                if not s then
+                    DPrint('CreateLight | err2: %s', err2)
+                    DDump(err2)
+                    DeleteLightJank(newUuid)
+                end
             end)
-            if s then
-                Imgui.ClearChildren(E.grpErr)
-            end
-            if err then
-                DPrint('NO LIGTH CREATED NOT XD')
-                local txtError = E.grpErr:AddText('An error occured. The game cant keep up.')
-                DeleteLightJank(Response[2])
-                _GLL.States.allowLightCreation = true
-                E.btnCreate2.Disabled = false
-                DDump(err)
-                OnTicks(200, function()
-                    Imgui.ClearChildren(E.grpErr)
-                end)
-            end
-        end)
-        OnTicks(100, function()
-            _GLL.States.allowLightCreation = true
-            E.btnCreate2.Disabled = false
-        end)
+        end, debug.traceback)
+
+        if s then
+            Imgui.ClearChildren(E.grpErr)
+        else
+            DPrint('NO LIGHT CREATED NOT XD')
+            local txtError = E.grpErr:AddText('An error occured. The game cant keep up.')
+            DeleteLightJank(newUuid)
+            DDump(err)
+            OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+            return false
+        end
+
     end)
+    return true
 end
 
 
 
 --- TBD: remove some DUPLICATIONS HAHAHAHAH GET IT????? LMAOOOOOOOOOOOOOOOOOO
 function DuplicateLight()
-    AntiSpamOnTicks(10, function()
-        if _GLL.States.allowLightCreation and _GLL.selectedUuid then
-            _GLL.States.allowLightCreation = false
-            E.btnCreate2.Disabled = true
+    if not next(_GLL.LightParametersClient) then CreateLight() return end
+    if not (_GLL.States.allowLightCreation and _GLL.selectedUuid) then return end
 
-            local prevoiusUuid = _GLL.selectedUuid
-            local OrigLight = _GLL.LightParametersClient[prevoiusUuid]
-
-            Ch.DuplicateLight:RequestToServer(Data, function (Response)
-                local s, err = pcall(function()
-                    _GLL.selectedUuid = Response[2]
-                    if Response then
-                        _GLL.CreatedLightsServer = Response[1]
-                        _GLL.LightParametersClient[_GLL.selectedUuid] = _GLL.LightParametersClient[_GLL.selectedUuid] or {}
-                        local lightTypeOld = OrigLight.LightType
-
-                        -- if lightTypeOld == 1 then
-                        --    lightTypeOld = 'Spotlight'
-                        -- elseif lightTypeOld == 2 then
-                        --     lightTypeOld = 'Directional'
-                        -- else
-                        --     lightTypeOld = 'Point'
-                        -- end
-
-                        RegisterNewLight(_GLL.selectedUuid, EnumLighType[lightTypeOld])
-
-                        Helpers.Timer:OnTicks(15, function ()
-                            _GLL.selectedEntity = Ext.Entity.Get(_GLL.selectedUuid)
-
-                            --- TBD: perhaps as a separate function? But what's the point?
-
-                            SetLightType(OrigLight.LightType)
-                            SetLightColor(OrigLight.Color)
-                            SetLightIntensity(OrigLight.Intensity)
-                            SetLightRadius(OrigLight.Radius)
-                            SetLightOuterAngle(OrigLight.SpotLightOuterAngle)
-                            SetLightInnerAngle(OrigLight.SpotLightInnerAngle)
-
-                            SetLightDirectionalParameters('DirectionLightAttenuationEnd', OrigLight.DirectionLightAttenuationEnd)
-                            SetLightDirectionalParameters('DirectionLightAttenuationFunction', OrigLight.DirectionLightAttenuationFunction)
-                            SetLightDirectionalParameters('DirectionLightAttenuationSide', OrigLight.DirectionLightAttenuationSide)
-                            SetLightDirectionalParameters('DirectionLightAttenuationSide2', OrigLight.DirectionLightAttenuationSide2)
-                            SetLightDirectionalParameters('DirectionLightDimensions', OrigLight.DirectionLightDimensions)
+    local prevoiusUuid = _GLL.selectedUuid
+    local sourceLight = _GLL.LightParametersClient[prevoiusUuid]
 
 
-                            SetLightFill(OrigLight.Flags)
-                            SetLightScattering(OrigLight.ScatteringIntensityScale)
-                            SetLightEdgeSharp(OrigLight.EdgeSharpening)
+    local OrigLight = table.deepCopy(sourceLight)
 
-                            SetLightChannel(OrigLight.SliderLightChannelFlag)
-                        end)
+    Ch.DuplicateLight:RequestToServer(Data, function(Response)
+        if not Response then
+            return
+        end
 
-                        if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
-                            E.checkStick.Checked = false
-                            StickToCamera()
-                        end
+        local s, err = pcall(function()
+            local newUuid = Response[2]
 
-                        local x,y,z     = table.unpack(Response[3].Translate)
-                        local rx,ry,rz  = table.unpack(Response[3].HumanRotation)
-                        local OrigOrbit = _GLL.OrbitDragValues[prevoiusUuid]
-                        local OrigRot   = _GLL.RotDragValues[prevoiusUuid]
+            _GLL.selectedUuid = newUuid
+            _GLL.CreatedLightsServer = Response[1]
+            _GLL.LightParametersClient[newUuid] = _GLL.LightParametersClient[newUuid] or {}
 
-                        if OrigOrbit then
-                            _GLL.OrbitDragValues[_GLL.selectedUuid] = {OrigOrbit[1], OrigOrbit[2], OrigOrbit[3]}
-                        end
+            local lightTypeOld = OrigLight.LightType
+            local name = RegisterNewLight(newUuid, EnumLighType[lightTypeOld])
 
-                        if OrigRot then
-                            _GLL.RotDragValues[_GLL.selectedUuid] = {OrigRot[1], OrigRot[2], OrigRot[3]}
-                        end
+            if Settings.stickToggleOff and Utils.subID and Utils.subID['Stick'] then
+                E.checkStick.Checked = false
+                StickToCamera()
+            end
 
-                        OnTicks(25, function ()
-                            UpdateElements(_GLL.selectedUuid)
-                            UpdateTranformInfo(x, y, z, rx, ry, rz)
-                            OnTicks(10, function()
-                                _GLL.States.allowLightCreation = true
-                                E.btnCreate2.Disabled = false
-                            end)
-                        end)
-                    end
+            -- DPrint('DuplicateLight | Name: %s, Old type: %s', name, lightTypeOld)
+
+            local x, y, z = table.unpack(Response[3].Translate)
+            local rx, ry, rz = table.unpack(Response[3].HumanRotation)
+            local OrigOrbit = _GLL.OrbitDragValues[prevoiusUuid]
+            local OrigRot = _GLL.RotDragValues[prevoiusUuid]
+
+            if OrigOrbit then _GLL.OrbitDragValues[newUuid] = {OrigOrbit[1], OrigOrbit[2], OrigOrbit[3]} end
+            if OrigRot then _GLL.RotDragValues[newUuid] = {OrigRot[1], OrigRot[2], OrigRot[3]} end
+
+            OnTicks(13, function()
+                _GLL.selectedEntity = Ext.Entity.Get(newUuid)
+
+                SetLightType(OrigLight.LightType)
+                SetLightColor(OrigLight.Color)
+                SetLightIntensity(OrigLight.Intensity)
+                SetLightRadius(OrigLight.Radius)
+                SetLightOuterAngle(OrigLight.SpotLightOuterAngle)
+                SetLightInnerAngle(OrigLight.SpotLightInnerAngle)
+
+                SetLightDirectionalParameters('DirectionLightAttenuationEnd', OrigLight.DirectionLightAttenuationEnd)
+                SetLightDirectionalParameters('DirectionLightAttenuationFunction', OrigLight.DirectionLightAttenuationFunction)
+                SetLightDirectionalParameters('DirectionLightAttenuationSide', OrigLight.DirectionLightAttenuationSide)
+                SetLightDirectionalParameters('DirectionLightAttenuationSide2', OrigLight.DirectionLightAttenuationSide2)
+                SetLightDirectionalParameters('DirectionLightDimensions', OrigLight.DirectionLightDimensions)
+
+                SetLightFill(OrigLight.Flags)
+                SetLightScattering(OrigLight.ScatteringIntensityScale)
+                SetLightEdgeSharp(OrigLight.EdgeSharpening)
+                SetLightChannel(OrigLight.SliderLightChannelFlag)
+
+                OnTicks(2, function()
+                    UpdateElements(newUuid)
+                    UpdateTranformInfo(x, y, z, rx, ry, rz)
                 end)
-                if s then
-                    Imgui.ClearChildren(E.grpErr)
-                end
-                if err then
-                    DPrint('NO LIGTH CREATED NOT XD')
-                    local txtError = E.grpErr:AddText('An error occured. Last light was no')
-                    OnTicks(200, function()
-                        Imgui.ClearChildren(E.grpErr)
-                    end)
-                    DPrint(Response[2])
-                    DeleteLightJank(Response[2])
-                    _GLL.States.allowLightCreation = true
-                    E.btnCreate2.Disabled = false
-                    DDump(err)
-                end
             end)
-            OnTicks(100, function()
-                _GLL.States.allowLightCreation = true
-                E.btnCreate2.Disabled = false
-            end)
+        end)
+
+        if s then Imgui.ClearChildren(E.grpErr) end
+
+        if err then
+            DPrint('NO LIGHT CREATED NOT XD')
+            local txtError = E.grpErr:AddText('An error occured. Last light was not created.')
+            OnTicks(200, function() Imgui.ClearChildren(E.grpErr) end)
+            DPrint(Response[2])
+            DeleteLightJank(Response[2])
+            DDump(err)
         end
     end)
 end
+
 
 
 function DeleteLight(uuid)
@@ -620,11 +590,6 @@ function UpdateElements(selectedUuid)
 
         if lightType == 2 then
             local value = E.slIntLightDirFunc.Value[1]
-             --- TBD: use enums
-            -- if value == 0 then funcType = 'Linear' end
-            -- if value == 1 then funcType = 'Inv sqr' end
-            -- if value == 2 then funcType = 'SmoothStep' end
-            -- if value == 3 then funcType = 'SmootherStep' end
             textFunc.Label = EnumFuncType[value]
         else
             textFunc.Label = 'Attenuation'
@@ -640,10 +605,6 @@ function UpdateElements(selectedUuid)
         E.checkLightChannel.Value = {Light.SliderLightChannelFlag or 1, 0, 0, 0}
         local value               = E.checkLightChannel.Value[1]
 
-         --- TBD: use enums
-        -- if value == 1 then channelType = 'Character + world' end
-        -- if value == 2 then channelType = 'Character' end
-        -- if value == 3 then channelType = 'World' end
         textChannel.Label = EnumChannelType[value]
 
         E.slLightScattering.Value = {Light.ScatteringIntensityScale and Light.ScatteringIntensityScale*DRAG_SENSE or 0, 0, 0, 0}
@@ -696,12 +657,19 @@ end
 
 
 
+function UpdateMarkerScale(uuid)
+    _GLL.markerEntity = Ext.Entity.Get(uuid)
+    if _GLL.markerEntity and Entity:hasVisual(_GLL.markerEntity) then
+        local scale = Settings.markerScale
+        _GLL.markerEntity.Visual.Visual:SetWorldScale({scale, scale, scale})
+    end
+end
+
+
+
 Ch.MarkerHandler:SetHandler(function (Data)
-    Helpers.Timer:OnTicks(15, function ()
-        _GLL.markerEntity = Ext.Entity.Get(Data)
-        if _GLL.markerEntity and Entity:hasVisual(_GLL.markerEntity) then
-            _GLL.markerEntity.Visual.Visual:SetWorldScale({Settings.markerScale, Settings.markerScale, Settings.markerScale})
-        end
+    OnTicks(12, function ()
+        UpdateMarkerScale(Data)
     end)
 end)
 
@@ -709,14 +677,16 @@ end)
 
 _GLL.States.markerToggled = false
 
+
+
 function ToggleMarker(uuid)
     local newScaleX
     local entity = Ext.Entity.Get(uuid)
 
-    if entity and entity.Visual then
+    if entity and entity.Visual and entity.Visual.Visual then
         local scaleX = entity.Visual.Visual.WorldTransform.Scale[1]
         newScaleX = scaleX == 0 and Settings.markerScale or 0
-        entity.Visual.Visual:SetWorldScale({newScaleX,newScaleX,newScaleX})
+        entity.Visual.Visual:SetWorldScale({newScaleX, newScaleX, newScaleX})
         _GLL.States.markerToggled = not _GLL.States.markerToggled
     end
 end
@@ -736,72 +706,79 @@ end
 
 
 
-function SetLightType(value)
+function SetLightType(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and lightEntity.LightType and value then
         lightEntity.LightType = value
         if _GLL.selectedUuid
-            and _GLL.LightParametersClient[_GLL.selectedUuid]
+            and _GLL.LightParametersClient[lightUuid]
         then
-            _GLL.LightParametersClient[_GLL.selectedUuid].LightType = value
+            _GLL.LightParametersClient[lightUuid].LightType = value
         end
     end
 end
 
 
 
-function SetLightColor(value)
+function SetLightColor(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and lightEntity.Color and value then
         lightEntity.Color = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].Color = value
+        _GLL.LightParametersClient[lightUuid].Color = value
         ColorizeMarkers()
     end
 end
 
 
 
-function SetLightIntensity(value)
-    if value and _GLL.selectedEntity.Effect and _GLL.selectedEntity.Effect.EffectResource then
+function SetLightIntensity(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
+    if value and _GLL.selectedEntity and _GLL.selectedEntity.Effect and _GLL.selectedEntity.Effect.EffectResource then
         _GLL.selectedEntity.Effect.EffectResource.Constructor.EffectComponents[1].Properties['Appearance.Intensity'].KeyFrames[1].Frames[1].Value = value
         _GLL.selectedEntity.Effect.EffectResource.Constructor.EffectComponents[1].Properties['Appearance.Intensity'].KeyFrames[1].Frames[2].Value = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].Intensity = value
+        _GLL.LightParametersClient[lightUuid].Intensity = value
     end
 end
 
 
 
-function SetLightRadius(value)
+function SetLightRadius(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     if value and _GLL.selectedEntity.Effect and _GLL.selectedEntity.Effect.EffectResource then
         _GLL.selectedEntity.Effect.EffectResource.Constructor.EffectComponents[1].Properties['Appearance.Radius'].KeyFrames[1].Frames[1].Value = value
         _GLL.selectedEntity.Effect.EffectResource.Constructor.EffectComponents[1].Properties['Appearance.Radius'].KeyFrames[1].Frames[2].Value = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].Radius = value
+        _GLL.LightParametersClient[lightUuid].Radius = value
     end
 end
 
 
 
-function SetLightOuterAngle(value)
+function SetLightOuterAngle(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
         lightEntity.SpotLightOuterAngle = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].SpotLightOuterAngle = value
+        _GLL.LightParametersClient[lightUuid].SpotLightOuterAngle = value
     end
 end
 
 
 
-function SetLightInnerAngle(value)
+function SetLightInnerAngle(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
         lightEntity.SpotLightInnerAngle = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].SpotLightInnerAngle = value
+        _GLL.LightParametersClient[lightUuid].SpotLightInnerAngle = value
     end
 end
 
 
 
-function SetLightDirectionalParameters(parameter, value)
+function SetLightDirectionalParameters(parameter, value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
         if parameter == 'DirectionLightAttenuationEnd' then
@@ -826,52 +803,42 @@ function SetLightDirectionalParameters(parameter, value)
         elseif parameter == 'DirectionLightDimensions' then
             lightEntity.DirectionLightDimensions = value
         end
-        _GLL.LightParametersClient[_GLL.selectedUuid][parameter] = value
+        _GLL.LightParametersClient[lightUuid][parameter] = value
     end
 end
 
 
 
-function SetLightFill(value)
+function SetLightFill(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
         lightEntity.Flags = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].Flags = value
+        _GLL.LightParametersClient[lightUuid].Flags = value
     end
 end
 
 
 --- TBD: figure flags
-function SetLightChannel(value)
+function SetLightChannel(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
-        _GLL.LightParametersClient[_GLL.selectedUuid].SliderLightChannelFlag = value
-         --- TBD: use enums
-
+        _GLL.LightParametersClient[lightUuid].SliderLightChannelFlag = value
         textChannel.Label = EnumChannelType[value]
-
-        -- if value == 1 then
-        --     value = 255
-        -- end
-        -- if value == 2 then
-        --     value = 32
-        -- end
-        -- if value == 3 then
-        --     value = 1
-        -- end
-
         lightEntity.LightChannelFlag = EnumChannelBits[value]
-        _GLL.LightParametersClient[_GLL.selectedUuid].LightChannelFlag = EnumChannelBits[value]
+        _GLL.LightParametersClient[lightUuid].LightChannelFlag = EnumChannelBits[value]
     end
 end
 
 
 
-function SetLightScattering(value)
+function SetLightScattering(value, lightUuid)
+    local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
         lightEntity.ScatteringIntensityScale = value
-        _GLL.LightParametersClient[_GLL.selectedUuid].ScatteringIntensityScale = value
+        _GLL.LightParametersClient[lightUuid].ScatteringIntensityScale = value
     end
 end
 
@@ -879,13 +846,13 @@ end
 
 function MoveEntity(entity, axis, offset, step, mode, objectType)
     if entity then
-        -- Ch.Source:SendToServer(getSourcePositionCl())
+        -- Ch.Source:SendToServer(GetSourcePositionCl())
         local Data = {
             axis = axis,
             step = step,
             offset = offset,
             lightUuid = entity.Uuid.EntityUuid,
-            SourceTranslate = getSourcePositionCl()
+            SourceTranslate = GetSourcePositionCl()
         }
 
         if objectType == 'Light' then
@@ -904,14 +871,14 @@ end
 
 function RotateEntity(entity, axis, offset, step, objectType)
     if entity then
-        -- Ch.Source:SendToServer(getSourcePositionCl())
+        -- Ch.Source:SendToServer(GetSourcePositionCl())
         if objectType == 'Light' then
             Ch.EntityRotation:SendToServer({
                 axis = axis,
                 step = step,
                 offset = offset,
                 lightUuid = entity.Uuid.EntityUuid,
-                SourceTranslate = getSourcePositionCl()
+                SourceTranslate = GetSourcePositionCl()
             })
 
         elseif objectType == 'Point' then
@@ -924,14 +891,14 @@ end
 
 function RotateEntityAbs(entity, rx, ry, rz)
     if entity then
-        -- Ch.Source:SendToServer(getSourcePositionCl())
+        -- Ch.Source:SendToServer(GetSourcePositionCl())
         Ch.EntityRotation:SendToServer({
             absolute  = true,
             rx        = rx,
             ry        = ry,
             rz        = rz,
             lightUuid = entity.Uuid.EntityUuid,
-            SourceTranslate = getSourcePositionCl(),
+            SourceTranslate = GetSourcePositionCl(),
         })
     end
 end
@@ -1045,7 +1012,7 @@ function StickToCamera()
             local Data = {
                 Translate = Translate,
                 RotationQuat = RotationQuat,
-                SourceTranslate = getSourcePositionCl()
+                SourceTranslate = GetSourcePositionCl()
             }
             Ch.StickToCamera:SendToServer(Data)
 

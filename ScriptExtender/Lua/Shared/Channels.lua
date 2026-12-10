@@ -34,6 +34,7 @@ Net:CreateChannels({
 
 	'SceneSave',
 	'SceneLoad',
+	'SelectedScene',
 
 	'GetTriggers',
 
@@ -68,6 +69,7 @@ Net:CreateChannels({
 	'RemoveSurface',
 	'RemoveAllCombat',
 	'DisableCrowd',
+	'ManageStatus',
 
 
 	'AnimationPlayed',

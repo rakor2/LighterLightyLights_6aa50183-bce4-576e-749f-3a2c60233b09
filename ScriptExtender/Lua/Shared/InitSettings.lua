@@ -37,6 +37,8 @@ Settings:AddDefaultSettings({
     {'cameraOffset',            0.002},
     {'lightCreateDelay',        0},
     {'showFloats',              false},
+    {'showDualPane',            true},
+    {'showOld',                 false},
     {'orbitHeightOffset',       1.3},
     {'autoOpenToolbar',         true},
     {'fadeableDistance',        5000},
@@ -45,5 +47,17 @@ Settings:AddDefaultSettings({
     {'disableCrowd',            false},
     {'degenExtendedScriptExtender', false},
     {'allowMirror',             true},
+    {'devel',                   false},
+    {'allBones',                false},
+    {'bzTickInterval',          10},
+    {'jointScale',              0.4},
 })
 Settings:Initialize()
+
+
+
+
+Ext.RegisterConsoleCommand('ll_dev', function(_, enabled)
+    Settings.devel = enabled
+    Settings:Save()
+end)
