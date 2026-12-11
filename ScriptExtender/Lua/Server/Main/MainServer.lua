@@ -98,6 +98,14 @@ function CreateLight(x, y, z, HumanRotation, OrbitParams, rtUuid)
     _GLL.CreatedLightsServer[entUuid] = rtUuid
     _GLL.States.lastMode[entUuid]     = 'World'
 
+
+
+    if _GLL.States.allMarkersExisting then
+        CreateAllMarkerFor(entUuid)
+    end
+
+
+
     if _GLL.markerUuid then
         UpdateMarkerPosition()
         UpdateBeamPosition()
@@ -163,6 +171,21 @@ end)
 
 
 
+function CreateAllMarkerFor(lightUuid)
+    local LPS = _GLL.LightParametersServer[lightUuid]
+    if not LPS or _GLL.CreatedAllMarkers[lightUuid] then return end
+
+    local R_OFFSET = 90
+    local x, y, z = table.unpack(LPS.Translate)
+    local rx, ry, rz = table.unpack(LPS.HumanRotation)
+    local markerUuid = Osi.CreateAt(lightMarker2GUID, x, y, z, 0, 0, '')
+
+    Osi.ToTransform(markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
+    _GLL.CreatedAllMarkers[lightUuid] = markerUuid
+end
+
+
+
 function CreateMarker(single)
     local R_OFFSET = 90
 
@@ -183,16 +206,7 @@ function CreateMarker(single)
 
         if _GLL.States.allMarkersExisting then
             for lightUuid, _ in pairs(_GLL.CreatedLightsServer) do
-                _GLL.CreatedAllMarkers[lightUuid] = _GLL.CreatedAllMarkers[lightUuid] or {}
-
-                local x,y,z = table.unpack(_GLL.LightParametersServer[lightUuid].Translate)
-                local rx,ry,rz = table.unpack(_GLL.LightParametersServer[lightUuid].HumanRotation)
-                local uuid = lightMarker2GUID
-                local markerUuid = Osi.CreateAt(uuid, x, y, z, 0, 0, '')
-
-                Osi.ToTransform(markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
-
-                _GLL.CreatedAllMarkers[lightUuid] = markerUuid
+                CreateAllMarkerFor(lightUuid)
             end
         else
             for lightUuid, markerUuid in pairs(_GLL.CreatedAllMarkers) do
@@ -222,10 +236,13 @@ function UpdateAllMarkersPosition()
     if not _GLL.States.allMarkersExisting then return end
     local R_OFFSET = 90
     for uuid, _ in pairs(_GLL.CreatedLightsServer) do
-        local x, y, z = table.unpack(_GLL.LightParametersServer[uuid].Translate)
-        local rx, ry, rz = table.unpack(_GLL.LightParametersServer[uuid].HumanRotation)
         local markerUuid = _GLL.CreatedAllMarkers[uuid]
-        Osi.ToTransform(markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
+        local LPS = _GLL.LightParametersServer[uuid]
+        if markerUuid and LPS then
+            local x, y, z = table.unpack(LPS.Translate)
+            local rx, ry, rz = table.unpack(LPS.HumanRotation)
+            Osi.ToTransform(markerUuid, x, y, z, rx - R_OFFSET, ry, rz)
+        end
     end
 end
 
@@ -235,12 +252,15 @@ function UpdateBeamPosition()
     if not _GLL.beamUuid then return end
 
     local uuid = _GLL.selectedUuid
+    if not uuid then return end
+
     local rx, ry, rz = Osi.GetRotation(uuid)
     local x, y, z = Osi.GetPosition(uuid)
+    if not rx or not x then return end
+
     local OFFSET = 180
     Osi.ToTransform(_GLL.beamUuid, x, y, z, rx + OFFSET, ry, rz)
 end
-
 
 
 Ch.MarkerHandler:SetRequestHandler(function (Data)
@@ -260,6 +280,10 @@ end)
 
 Ch.DeleteLight:SetHandler(function (request)
     if request == 'All' then
+        if _GLL.beamUuid then
+            Osi.RequestDelete(_GLL.beamUuid)
+        end
+
         for lightUuid, _ in pairs(_GLL.CreatedLightsServer) do
             Osi.RequestDelete(lightUuid)
         end
@@ -277,6 +301,7 @@ Ch.DeleteLight:SetHandler(function (request)
         _GLL.States.allMarkersExisting = false
         _GLL.GoboLightMap              = {}
         _GLL.GoboDistances             = {}
+        _GLL.GoboRotations             = {}
         _GLL.beamUuid                  = nil
         _GLL.States.beamExisting       = false
 
@@ -298,9 +323,18 @@ Ch.DeleteLight:SetHandler(function (request)
             Osi.RequestDelete(lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb)
             _GLL.CreatedLightsServer[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil
             _GLL.LightParametersServer[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil
+
+            local allMarker = _GLL.CreatedAllMarkers[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb]
+            if allMarker then
+                Osi.RequestDelete(allMarker)
+                _GLL.CreatedAllMarkers[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil
+            end
+
+            local goboUuid = _GLL.GoboLightMap[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb]
             _GLL.GoboLightMap[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil
 
-            if _GLL.GoboDistances then _GLL.GoboDistances[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil end
+            if goboUuid and _GLL.GoboDistances then _GLL.GoboDistances[goboUuid] = nil end
+            if _GLL.GoboRotations then _GLL.GoboRotations[lightUuidFromClientJustToMakeSureBecauseIHadProblemsForSomeReasonImProbablyDumb] = nil end
 
             changeRootTemplateState(rootId)
         end
@@ -312,9 +346,11 @@ Ch.DeleteLight:SetHandler(function (request)
             count = count + 1
         end
 
-        if count == 0 and _GLL.markerUuid then
-            Osi.RequestDelete(_GLL.markerUuid)
-            _GLL.markerUuid = nil
+        if count == 0 then
+            if _GLL.markerUuid then
+                Osi.RequestDelete(_GLL.markerUuid)
+                _GLL.markerUuid = nil
+            end
 
             if _GLL.beamUuid then
                 Osi.RequestDelete(_GLL.beamUuid)
@@ -410,7 +446,7 @@ end
 
 
 
-local function SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
+function SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
     local lightParameters = _GLL.LightParametersServer[uuid]
     lightParameters.Translate = translate
     lightParameters.RotationQuat = rotationQuat
@@ -419,7 +455,7 @@ end
 
 
 
-local function UpdatePositionsForSomeBS(updateAllMarkers)
+function UpdatePositionsForSomeBS(updateAllMarkers)
     UpdateMarkerPosition()
     if updateAllMarkers then
         UpdateAllMarkersPosition()
@@ -554,7 +590,7 @@ Ch.SaveLoadLightPos:SetHandler(function (action)
 
             BroadcastEntityTransformsAndOrbit(Response, nil, lightUuid)
             UpdateMarkerPosition()
-            UpdateGoboPosition()
+            UpdateGoboPosition(lightUuid)
             UpdateBeamPosition()
         end
     end
@@ -581,10 +617,12 @@ Ch.MazzleBeam:SetHandler(function (Data)
         local x, y, z = Osi.GetPosition(uuid)
         local R_OFFSET = 180
 
-        _GLL.beamUuid =  Osi.CreateAt(MAZZLE_BEAM, x, y, z, 0, 0, '')
+        local beamUuid = Osi.CreateAt(MAZZLE_BEAM, x, y, z, 0, 0, '')
+        _GLL.beamUuid = beamUuid
 
         Helpers.Timer:OnTicks(1, function ()
-            Osi.ToTransform(_GLL.beamUuid, x, y, z, rx + R_OFFSET, ry, rz)
+            if _GLL.beamUuid ~= beamUuid then return end
+            Osi.ToTransform(beamUuid, x, y, z, rx + R_OFFSET, ry, rz)
         end)
     else
         Osi.RequestDelete(_GLL.beamUuid)

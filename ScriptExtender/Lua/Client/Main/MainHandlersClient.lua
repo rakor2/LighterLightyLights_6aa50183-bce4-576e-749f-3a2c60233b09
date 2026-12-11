@@ -838,7 +838,11 @@ function SetLightChannel(value, lightUuid)
     if lightEntity and value then
         _GLL.LightParametersClient[lightUuid].SliderLightChannelFlag = value
         textChannel.Label = EnumChannelType[value]
-        lightEntity.LightChannelFlag = EnumChannelBits[value]
+        if _GLL.HiddenLights[lightUuid] then
+            _GLL.HiddenLights[lightUuid].LightChannelFlag = EnumChannelBits[value]
+        else
+            lightEntity.LightChannelFlag = EnumChannelBits[value]
+        end
         _GLL.LightParametersClient[lightUuid].LightChannelFlag = EnumChannelBits[value]
     end
 end
@@ -849,7 +853,11 @@ function SetLightScattering(value, lightUuid)
     local lightUuid = lightUuid or _GLL.selectedUuid
     local lightEntity = getSelectedLightEntity()
     if lightEntity and value then
-        lightEntity.ScatteringIntensityScale = value
+        if _GLL.HiddenLights[lightUuid] then
+            _GLL.HiddenLights[lightUuid].ScatteringIntensityScale = value
+        else
+            lightEntity.ScatteringIntensityScale = value
+        end
         _GLL.LightParametersClient[lightUuid].ScatteringIntensityScale = value
     end
 end

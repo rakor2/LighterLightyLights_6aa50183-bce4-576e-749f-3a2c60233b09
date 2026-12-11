@@ -968,6 +968,70 @@ function MainTab(p)
     end
 
 
+    local function SetLightHidden(uuid, hidden)
+        local lightEntity = getLightEntity(uuid)
+        if not lightEntity then return end
+
+        if hidden then
+            if _GLL.HiddenLights[uuid] then return end
+            _GLL.HiddenLights[uuid] = {
+                LightChannelFlag         = lightEntity.LightChannelFlag,
+                ScatteringIntensityScale = lightEntity.ScatteringIntensityScale,
+            }
+            lightEntity.LightChannelFlag         = 0
+            lightEntity.ScatteringIntensityScale = 0
+        else
+            local Saved = _GLL.HiddenLights[uuid]
+            if not Saved then return end
+            lightEntity.LightChannelFlag         = Saved.LightChannelFlag ~= 0 and Saved.LightChannelFlag or 255
+            lightEntity.ScatteringIntensityScale = Saved.ScatteringIntensityScale
+            _GLL.HiddenLights[uuid] = nil
+        end
+    end
+
+
+
+    local function SetLightNameState(uuid, visible)
+        for _, light in pairs(_GLL.LightsUuidNameMap) do
+            if light.uuid == uuid then
+                light.name = (visible and '+ ' or '- ') .. light.name:gsub('^[+-]%s+', '')
+            end
+        end
+    end
+
+
+
+    --- for keybind
+    function toggleLightBtn()
+        local selectedUuid = getSelectedUuid()
+        if not selectedUuid then return end
+
+        local hide = not _GLL.HiddenLights[selectedUuid]
+        SetLightHidden(selectedUuid, hide)
+        SetLightNameState(selectedUuid, not hide)
+        UpdateCreatedLightsCombo()
+    end
+
+
+
+    --- for keybind
+    function toggleAllLightsBtn()
+        local anyVisible = false
+        for uuid in pairs(_GLL.CreatedLightsServer) do
+            if not _GLL.HiddenLights[uuid] then
+                anyVisible = true
+                break
+            end
+        end
+
+        for uuid in pairs(_GLL.CreatedLightsServer) do
+            SetLightHidden(uuid, anyVisible)
+            SetLightNameState(uuid, not anyVisible)
+        end
+
+        UpdateCreatedLightsCombo()
+    end
+
 
     E.toggleLightButton = p:AddButton(Loca('Toggle light'))
         UI:Config(E.toggleLightButton, {
@@ -977,36 +1041,6 @@ function MainTab(p)
             end,
             Tooltip = [[    Toggles selected light		]]
         })
-
-
-
-    local all = false
-    function toggleAllLightsBtn()
-        if _GLL.selectedUuid and _GLL.LightParametersClient[_GLL.selectedUuid] then
-            all = not all
-
-            for uuid, _ in pairs(_GLL.CreatedLightsServer) do
-                local lightEntity = getLightEntity(uuid)
-
-                if all then
-                    lightEntity.LightChannelFlag         = 0
-                    lightEntity.ScatteringIntensityScale = 0
-                else
-                    local savedFlag = _GLL.LightParametersClient[uuid].LightChannelFlag
-                    lightEntity.LightChannelFlag = (savedFlag ~= nil) and savedFlag or 255
-
-                    if _GLL.LightParametersClient[uuid].ScatteringIntensityScale then
-                        local value = _GLL.LightParametersClient[uuid].ScatteringIntensityScale
-                        lightEntity.ScatteringIntensityScale = value
-                    end
-                end
-
-                for _, name in pairs(_GLL.LightsNames) do
-                    UpdateVisibilityStateToNames(name, not all)
-                end
-            end
-        end
-    end
 
 
 
