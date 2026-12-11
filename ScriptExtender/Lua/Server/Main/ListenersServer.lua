@@ -94,6 +94,23 @@ Ch.ManageStatus:SetHandler(function(status)
 end)
 
 
+
+Ch.UpdateBs:SetHandler(function(uuid)
+    local entity = Ext.Entity.Get(uuid)
+
+    local transform = entity.Transform.Transform
+    local rotationQuat = transform.RotationQuat
+    local translate = transform.Translate
+    local humanRotation = Helpers.Math.NormalizeEuler(Helpers.Math.QuatToEuler(rotationQuat))
+
+    SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
+    BroadcastEntityTransformsAndOrbit(CreateTransforms(translate, rotationQuat, humanRotation))
+    UpdatePositionsForSomeBS(true)
+end)
+
+
+
+
 --- Thank you Mazzle for pointing to the right place
 -- Ext.Osiris.RegisterListener('EnteredTrigger', 2, "after", function(character, trigger)
 --     DDump({character, trigger})

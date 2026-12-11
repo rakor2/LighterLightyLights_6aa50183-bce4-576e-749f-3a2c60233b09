@@ -4,21 +4,6 @@ if Mods.GizmoLib then
     Utils:StripPrefixes(Mods.LL2, Mods.GizmoLib)
     GL_GLOBALS = Mods.GizmoLib.GL_GLOBALS
 
-    function initGizmoLibColors()
-        local toolbar = GL_GLOBALS and GL_GLOBALS.TransformToolbar
-        if not toolbar then return end
-        toolbar.TopToolBar:SetColor('WindowBg', Style.Colors.windowBg)
-        toolbar.TopToolBar:SetColor('Text', Style.Colors.textColor)
-        toolbar.TopToolBar:SetColor('FrameBg', Style.Colors.frameBg)
-        toolbar.TopToolBar:SetColor('TextDisabled', Style.Colors.textDisabled)
-        toolbar.TopToolBar:SetColor('Button', Style.Colors.button)
-        local special = Style.Colors.special or Style.Colors.button
-        toolbar.CloseButton:SetColor('Button', special)
-        toolbar.CloseButton:SetColor('ButtonActive', Style.Colors.buttonActive)
-        toolbar.CloseButton:SetColor('ButtonHovered', Style.Colors.buttonHovered)
-        Mods.GizmoLib.MCM.Set('boxsel_border_color', special)
-    end
-
 
     function IsLight(uuid)
         if _GLL.LightParametersClient[uuid] then return true end
@@ -1235,6 +1220,20 @@ if Mods.GizmoLib then
 
     API.Events.OnClearSelection:Subscribe(function()
         if _GLL.States.inPhotoMode then _GLL.GizmoDummySelections = {} end
+    end)
+
+    API.Events.OnUndo:Subscribe(function(data)
+        local uuid = data.Targets[1].Guid
+        if IsLight(uuid) then
+            OnTicks(3, function() Ch.UpdateBs:SendToServer(uuid) end)
+        end
+    end)
+
+    API.Events.OnRedo:Subscribe(function()
+        local uuid = data.Targets[1].Guid
+        if IsLight(uuid) then
+            OnTicks(3, function() Ch.UpdateBs:SendToServer(uuid) end)
+        end
     end)
 
     API.Events.OnMoveToCursor:Subscribe(function()
