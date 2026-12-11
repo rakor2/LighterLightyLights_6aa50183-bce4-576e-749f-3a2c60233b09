@@ -186,30 +186,30 @@ You can find all races and body types on the BG3 Community Wiki:
 
 
 
-    E.btnTposeQSAT = p:AddButton('TPOSE [You need QSAT for this to work]')
-            UI:Config(E.btnTposeQSAT, {
-                SameLine = false,
-                OnClick = function(e)
-                    if not Mods.QSAT then E.btnTposeQSAT.Label = 'You need QSAT mod for this to work' return end
-                    local dummy = getSelectedDummy()
-                    local id = Mods.QSAT._GLL.OriginNames[Mods.QSAT.E.comboCharacters.SelectedIndex + 1]
+    -- E.btnTposeQSAT = p:AddButton('TPOSE [You need QSAT for this to work]')
+    --     UI:Config(E.btnTposeQSAT, {
+    --         SameLine = false,
+    --         OnClick = function(e)
+    --             if not Mods.QSAT then E.btnTposeQSAT.Label = 'You need QSAT mod for this to work' return end
+    --             local dummy = getSelectedDummy()
+    --             local id = Mods.QSAT._GLL.OriginNames[Mods.QSAT.E.comboCharacters.SelectedIndex + 1]
 
-                    for _, AnimationSet in pairs(Mods.QSAT.BaseBodyAnimationSets) do
-                        Mods.QSAT.SkizzingSataning(
-                            AnimationSet,
-                            Mods.QSAT._GLL.CharacterBodyMapKeyMap[id],
-                            'db3f767f-c553-e9b2-3a2a-08037bd484a1',
-                            ''
-                        )
-                    end
+    --             for _, AnimationSet in pairs(Mods.QSAT.BaseBodyAnimationSets) do
+    --                 Mods.QSAT.SkizzingSataning(
+    --                     AnimationSet,
+    --                     Mods.QSAT._GLL.CharacterBodyMapKeyMap[id],
+    --                     'db3f767f-c553-e9b2-3a2a-08037bd484a1',
+    --                     ''
+    --                 )
+    --             end
 
-                    if _GLL.States.inPhotoMode then
-                        dummy.DummyAnimationState.State.PhotoModeState = 'AnimationPlaying'
-                        dummy.DummyAnimationState.State.Pose = Mods.QSAT._GLL.CharacterBodyMapKeyMap[id]
-                        dummy:MarkChanged('DummyAnimationState')
-                    end
-                end
-            })
+    --             if _GLL.States.inPhotoMode then
+    --                 dummy.DummyAnimationState.State.PhotoModeState = 'AnimationPlaying'
+    --                 dummy.DummyAnimationState.State.Pose = Mods.QSAT._GLL.CharacterBodyMapKeyMap[id]
+    --                 dummy:MarkChanged('DummyAnimationState')
+    --             end
+    --         end
+    --     })
 
 
 
@@ -217,7 +217,7 @@ You can find all races and body types on the BG3 Community Wiki:
     local resetId = UI:CreateConfirmButton(p, E.btnResetBpnes, 'Reset all', function()
         ResetAllBones()
         SetVarValuesToSliders()
-        OnTicks(3, function() UpdateJoints(BoneGizmo.dummy) end)
+        OnTicks(10, function() UpdateJoints(BoneGizmo.dummy) end)
     end)
         UI:Config(E.btnResetBpnes, {
             OnClick = function()
