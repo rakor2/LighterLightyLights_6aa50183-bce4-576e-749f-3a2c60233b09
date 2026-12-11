@@ -14,6 +14,15 @@ Changelog.ChangelogText = {
         As a side effect for boides having better collisions, hair and other attachments with physics
 can interact with arms and other parts (useless anyway).]],
             [[     Fixed issue with loading old poses]],
+
+            [[ LIGHTY LIGHTS:]],
+            [[     Added support for selecting lights with gizmo]],
+            [[     Added Light follow; keeps the light pointed at selected dummy when you move the light with gizmo
+        when you move it, I recommend to move in Global space]],
+            [[     Made gobos invisible]],
+
+            [[ ANL:]],
+            [[     Added Quick black out button; sets atmosphere and lighting to black]],
         }
     },
     {
