@@ -852,13 +852,14 @@ function MoveEntity(entity, axis, offset, step, mode, objectType)
             step = step,
             offset = offset,
             lightUuid = entity.Uuid.EntityUuid,
-            SourceTranslate = GetSourcePositionCl()
+            SourceTranslate = GetSourcePositionCl(),
+            mode = mode
         }
 
         if objectType == 'Light' then
-            if mode == 'World' then
+            if mode == 'World' or mode == 'WorldGizmo' then
                 Ch.EntityTranslate:SendToServer(Data)
-            else -- 'Orbit' Character relatve
+            elseif mode == 'Orbit' or mode == 'WorldGizmo2' then -- 'Orbit' Character relatve
                 Ch.EntityRotationOrbit:SendToServer(Data)
             end
         elseif objectType == 'Point' then
@@ -889,7 +890,7 @@ end
 
 
 
-function RotateEntityAbs(entity, rx, ry, rz)
+function RotateEntityAbs(entity, rx, ry, rz, mode)
     if entity then
         -- Ch.Source:SendToServer(GetSourcePositionCl())
         Ch.EntityRotation:SendToServer({
@@ -899,6 +900,7 @@ function RotateEntityAbs(entity, rx, ry, rz)
             rz        = rz,
             lightUuid = entity.Uuid.EntityUuid,
             SourceTranslate = GetSourcePositionCl(),
+            mode      = mode or nil
         })
     end
 end

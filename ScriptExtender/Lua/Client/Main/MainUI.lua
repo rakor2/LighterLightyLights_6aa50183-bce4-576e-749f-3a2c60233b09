@@ -1561,6 +1561,20 @@ function MainTab(p)
 
 
 
+    _GLL.States.lightGizmoLookAt = false
+
+    E.checkGizmoLookAt = p:AddCheckbox(Loca('Light follow'))
+        UI:Config(E.checkGizmoLookAt, {
+            Checked = _GLL.States.lightGizmoLookAt,
+            OnChange = function(e)
+                if not _GLL.selectedUuid then e.Checked = false return end
+                _GLL.States.lightGizmoLookAt = e.Checked
+                MoveEntity(Ext.Entity.Get(_GLL.selectedUuid), nil, nil, nil, 'WorldGizmo2', 'Light')
+            end
+        })
+
+
+
     E.worldTree = p:AddCollapsingHeader(Loca('World relative'))
     E.worldTree.DefaultOpen = Settings.openByDefaultMainWorld
 

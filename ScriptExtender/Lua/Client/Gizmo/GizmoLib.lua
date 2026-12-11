@@ -19,6 +19,12 @@ if Mods.GizmoLib then
         Mods.GizmoLib.MCM.Set('boxsel_border_color', special)
     end
 
+
+    function IsLight(uuid)
+        if _GLL.LightParametersClient[uuid] then return true end
+    end
+
+
     _GLL.gizmo = API.CreateManipulator()
     _GLL.boneGizmo = API.CreateManipulator({
         GizmoSize = 0.06,
@@ -1057,6 +1063,25 @@ if Mods.GizmoLib then
     end
 
     local function applyEdit(data)
+        local uuid = data.Targets[1].Guid
+
+        if IsLight(uuid) then
+            local entity = Ext.Entity.Get(uuid)
+
+            if data.Mode == 'Move' then
+                if _GLL.States.lightGizmoLookAt then
+                    MoveEntity(entity, nil, nil, nil, 'WorldGizmo2', 'Light')
+                else
+                    MoveEntity(entity, nil, nil, nil, 'WorldGizmo', 'Light')
+                end
+            elseif data.Mode == 'Rotate' then
+                _GLL.RotDragValues[_GLL.selectedUuid] = _GLL.RotDragValues[_GLL.selectedUuid] or {0, 0, 0}
+
+                local r = _GLL.RotDragValues[_GLL.selectedUuid]
+                RotateEntityAbs(_GLL.selectedEntity, r[1], r[2], r[3], 'RotateGizmo')
+            end
+        end
+
         local state = edit.active
         if not data or data.Manipulator ~= _GLL.boneGizmo then return end
         if not state then
