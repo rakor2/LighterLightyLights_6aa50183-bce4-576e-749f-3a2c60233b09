@@ -19,13 +19,27 @@ function Anal3Tab(p)
     p:AddText([[YOU CAN'T CHANGE ATMOSPHERE AND LIGHTING IN PHOTOMODE. Yet :)]])
     p:AddSeparator()
 
-    local dddd = p:AddButton([[Select current atmosphere and lighting]])
-        UI:Config(dddd, {
+    E.btnSelectCA = p:AddButton([[Select current atmosphere and lighting]])
+        UI:Config(E.btnSelectCA, {
             OnClick = function(e)
                 SelectAtmosphereAndLightingFromCurrentTrigger()
             end,
             Tooltip = [[       Select level's atmosphere and lighting. It also selects when you open the window		]]
         })
+
+
+    E.btnQuickBlack = p:AddButton([[Quick black out]])
+        UI:Config(E.btnQuickBlack, {
+            OnClick = function(e)
+                E.comboLighting.SelectedIndex = 0
+                E.comboAtmosphere.SelectedIndex = 2
+                Anl.SetLightingAndUpdateUI()
+                Anl.SetAtmosphereAndUpdateUI()
+            end,
+            Tooltip = [[       Makes atmosphere and lighting black     ]]
+        })
+
+
 
     E.grpBlocked = p:AddGroup('Blocked')
 
