@@ -30,25 +30,25 @@ function Todo2App(p)
     z.Disabled = true
 
     local ddytdx = p:AddCheckbox('Add Symmetry indicator for zone bone')
-    ddytdx.Checked = false
+    ddytdx.Checked = true
 
     local yty = p:AddCheckbox('Add more surfaces to remove, not only blood')
     yty.Checked = false
 
     local ytd = p:AddCheckbox('Add gizmo to lights')
-    ytd.Checked = false
+    ytd.Checked = true
 
     local ytdd = p:AddCheckbox('Add gizmo to origin point')
-    ytdd.Checked = false
+    ytdd.Checked = true
 
     local yt = p:AddCheckbox('Add gizmo to bones')
-    yt.Checked = false
+    yt.Checked = true
 
     local ytx = p:AddCheckbox('Add "timeline" to QSAT')
     ytx.Checked = false
 
     local dytdx = p:AddCheckbox('Make gobos less annoying to use and make them invisible')
-    dytdx.Checked = false
+    dytdx.Checked = true
 
     local ytdx = p:AddCheckbox('Rename AnL2 to AnL')
     ytdx.Checked = true
