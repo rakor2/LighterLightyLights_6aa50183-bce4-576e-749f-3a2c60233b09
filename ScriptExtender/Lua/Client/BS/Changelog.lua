@@ -11,7 +11,7 @@ Changelog.ChangelogText = {
         A how to located in the tab.
         Supported body types: all the main races, brain eaters as well.
         Attachments are not suppported due to [REDACTED] (maybe I'll find a jank, but I'm done for now).
-        As a side effect for boides having better collisions, hair and other attachments with physics
+        As a side effect for boides having new collisions, hair and other attachments with physics
 can interact with arms and other parts (useless anyway).]],
             [[     Fixed issue with loading old poses]],
 
@@ -19,7 +19,13 @@ can interact with arms and other parts (useless anyway).]],
             [[     Added support for selecting lights with gizmo]],
             [[     Added Light follow; keeps the light pointed at selected dummy when you move the light with gizmo
         when you move it, I recommend to move in Global space]],
-            [[     Made gobos invisible]],
+            [[     Added Height offset for character relative; height of the point lights look at. Right click resets to 1.3]],
+            [[     Gobos have all the rotations]],
+            [[     Gobos are invisible]],
+            [[     Updated origin point to be gizmoble]],
+            [[     Fixed an issue when creating or duplicating a light, it would create/duplicate wrong type of light]],
+            [[     Fixed Hide gobo keybind]],
+            [[     Fixed planty of bugs]],
 
             [[ ANL:]],
             [[     Added Quick black out button; sets atmosphere and lighting to black]],
