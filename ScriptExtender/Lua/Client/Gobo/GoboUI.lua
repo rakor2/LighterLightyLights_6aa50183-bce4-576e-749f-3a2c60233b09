@@ -1,3 +1,40 @@
+function GetSelectedGoboEntity()
+    if not _GLL.selectedUuid then return end
+    local goboUuid = _GLL.GoboByLight[_GLL.selectedUuid]
+    return goboUuid and Ext.Entity.Get(goboUuid)
+end
+
+
+
+function HideGobo()
+    local entity = GetSelectedGoboEntity()
+    if entity and entity.Visual then
+        local defaultScale = 0.07
+        local scaleX = entity.Visual.Visual.WorldTransform.Scale[1]
+        local newScaleX = scaleX == 0 and defaultScale or 0
+        entity.Visual.Visual:SetWorldScale({newScaleX, newScaleX, newScaleX})
+    end
+end
+
+
+
+local function GetCreateGoboData()
+    return {
+        goboGuid = _GLL.selectedGobo,
+        distance = E.goboDistanceSlider.Value[1],
+        rotation = _GLL.GoboRotDragValues[_GLL.selectedUuid],
+    }
+end
+
+
+
+local function OnGoboCreated(Response)
+    if not Response then return end
+    _GLL.GoboByLight[_GLL.selectedUuid] = Response
+    _GLL.selectedGoboUuid = Response
+end
+
+
 function Gobo2Tab(p)
     local GoboNames = {}
 
@@ -46,16 +83,11 @@ function Gobo2Tab(p)
             end
         end
 
+        _GLL.GoboByLight[_GLL.selectedUuid] = nil
         Ch.DeleteGobo:SendToServer({})
 
         Helpers.Timer:OnTicks(3, function()
-            local Data = {
-                goboGuid = _GLL.selectedGobo
-            }
-
-            Ch.CreateGobo:RequestToServer(Data, function(Response)
-                _GLL.selectedGoboUuid = Response
-            end)
+            Ch.CreateGobo:RequestToServer(GetCreateGoboData(), OnGoboCreated)
         end)
     end
 
@@ -63,7 +95,6 @@ function Gobo2Tab(p)
 
     E.goboList = p:AddCombo('')
         UI:Config(E.goboList, {
-            IDContext    = 'GoboMasksList',
             HeightLargest = true,
             Options      = GoboNames,
             SelectedIndex = 0,
@@ -82,7 +113,6 @@ function Gobo2Tab(p)
     E.goboPrev = p:AddButton('<')
         UI:Config(E.goboPrev, {
             SameLine  = true,
-            IDContext = 'a;leksfmn',
             OnClick   = function(e)
                 if not _GLL.selectedUuid then return end
                 UI:PrevOption(E.goboList)
@@ -95,7 +125,6 @@ function Gobo2Tab(p)
     E.goboNext = p:AddButton('>')
         UI:Config(E.goboNext, {
             SameLine  = true,
-            IDContext = 'a;leksawdfmn',
             OnClick   = function(e)
                 if not _GLL.selectedUuid then return end
                 UI:NextOption(E.goboList)
@@ -112,9 +141,9 @@ function Gobo2Tab(p)
 
     E.goboDistanceSlider = p:AddSlider('Distance', 0.1, 0.1, 10, 1)
         UI:Config(E.goboDistanceSlider, {
-            IDContext = 'E.goboDistanceSlider',
             OnChange  = function(e)
                 if not _GLL.selectedUuid then return end
+                _GLL.GoboDistValues[_GLL.selectedUuid] = e.Value[1]
                 local Data = {
                     step   = 1,
                     offset = e.Value[1],
@@ -125,17 +154,81 @@ function Gobo2Tab(p)
 
 
 
-    E.createGoboButton = p:AddButton('Create gobo')
-        UI:Config(E.createGoboButton, {
-            IDContext = 'E.createGoboButton',
+    local function SetGoboRotation(index, axis, value)
+        if not _GLL.selectedUuid then return end
+        _GLL.GoboRotDragValues[_GLL.selectedUuid] = _GLL.GoboRotDragValues[_GLL.selectedUuid] or {0, 0, 0}
+        _GLL.GoboRotDragValues[_GLL.selectedUuid][index] = value
+        RotateEntity(GetSelectedGoboEntity(), axis, value, 1, 'Gobo')
+    end
+
+
+
+    E.goboRotPitchSlider = p:AddDrag('Pitch', 0.1, 0, 360)
+        UI:Config(E.goboRotPitchSlider, {
+            WrapAround   = true,
+            Value        = {0, 0, 0, 0},
+            OnChange     = function(e)
+                SetGoboRotation(1, 'x', e.Value[1])
+            end,
+            OnRightClick = function(e)
+                E.goboRotPitchSlider.Value = {0, 0, 0, 0}
+                SetGoboRotation(1, 'x', 0)
+            end,
+            Tooltip      = [[    Right click resets to 0    ]]
+        })
+
+
+
+    E.goboRotYawSlider = p:AddDrag('Yaw', 0.1, 0, 360)
+        UI:Config(E.goboRotYawSlider, {
+            WrapAround   = true,
+            Value        = {0, 0, 0, 0},
+            OnChange     = function(e)
+                SetGoboRotation(2, 'y', e.Value[1])
+            end,
+            OnRightClick = function(e)
+                E.goboRotYawSlider.Value = {0, 0, 0, 0}
+                SetGoboRotation(2, 'y', 0)
+            end,
+            Tooltip      = [[    Right click resets to 0    ]]
+        })
+
+
+
+    E.goboRotRollSlider = p:AddDrag('Roll', 0.1, 0, 360)
+        UI:Config(E.goboRotRollSlider, {
+            WrapAround   = true,
+            Value        = {0, 0, 0, 0},
+            OnChange     = function(e)
+                SetGoboRotation(3, 'z', e.Value[1])
+            end,
+            OnRightClick = function(e)
+                E.goboRotRollSlider.Value = {0, 0, 0, 0}
+                SetGoboRotation(3, 'z', 0)
+            end,
+            Tooltip      = [[    Right click resets to 0    ]]
+        })
+
+
+
+    E.btnResetGoboRot = p:AddButton('Reset rotation')
+        UI:Config(E.btnResetGoboRot, {
             OnClick   = function()
                 if not _GLL.selectedUuid then return end
-                local Data = {
-                    goboGuid = _GLL.selectedGobo
-                }
-                Ch.CreateGobo:RequestToServer(Data, function(Response)
-                    _GLL.selectedGoboUuid = Response
-                end)
+                _GLL.GoboRotDragValues[_GLL.selectedUuid] = {0, 0, 0}
+                E.goboRotPitchSlider.Value = {0, 0, 0, 0}
+                E.goboRotYawSlider.Value   = {0, 0, 0, 0}
+                E.goboRotRollSlider.Value  = {0, 0, 0, 0}
+                RotateEntity(GetSelectedGoboEntity(), nil, nil, nil, 'Gobo')
+            end
+        })
+
+
+    E.createGoboButton = p:AddButton('Create gobo')
+        UI:Config(E.createGoboButton, {
+            OnClick   = function()
+                if not _GLL.selectedUuid then return end
+                Ch.CreateGobo:RequestToServer(GetCreateGoboData(), OnGoboCreated)
             end
         })
 
@@ -143,9 +236,9 @@ function Gobo2Tab(p)
 
     E.deleteGoboButton = p:AddButton('Delete')
         UI:Config(E.deleteGoboButton, {
-            IDContext = 'E.deleteGoboButton',
             SameLine  = true,
             OnClick   = function()
+                if _GLL.selectedUuid then _GLL.GoboByLight[_GLL.selectedUuid] = nil end
                 Ch.DeleteGobo:SendToServer('Single')
             end
         })
@@ -154,34 +247,17 @@ function Gobo2Tab(p)
 
     E.deleteGoboButtonAll = p:AddButton('Delete all')
         UI:Config(E.deleteGoboButtonAll, {
-            IDContext = 'E.deleteGoboButton',
             SameLine  = true,
             OnClick   = function()
+                _GLL.GoboByLight = {}
                 Ch.DeleteGobo:SendToServer('All')
             end
         })
 
 
 
-    local function HideGobo()
-        if not _GLL.selectedUuid then return end
-
-        local uuid         = _GLL.selectedGoboUuid
-        local newScaleX
-        local defaultScale = 0.07
-        local entity       = Ext.Entity.Get(uuid)
-        if entity and entity.Visual then
-            local scaleX = entity.Visual.Visual.WorldTransform.Scale[1]
-            newScaleX = scaleX == 0 and defaultScale or 0
-            entity.Visual.Visual:SetWorldScale({newScaleX, newScaleX, newScaleX})
-        end
-    end
-
-
-
     E.btnHideGobo = p:AddButton('Hide')
         UI:Config(E.btnHideGobo, {
-            IDContext = 'E.wdzawdawdawdw',
             SameLine  = false,
             OnClick   = function()
                 HideGobo()

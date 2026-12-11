@@ -1,8 +1,12 @@
-_GLL.CameraPositions = {}
-_GLL.DummyNameMap    = {}
-_GLL.SaveLoad        = {}
-_GLL.OrbitDragValues = {}
-_GLL.RotDragValues   = {}
+_GLL.CameraPositions   = {}
+_GLL.DummyNameMap      = {}
+_GLL.SaveLoad          = {}
+_GLL.OrbitDragValues   = {}
+_GLL.RotDragValues     = {}
+_GLL.GoboRotDragValues = {}
+_GLL.GoboByLight    = {}
+_GLL.GoboDistValues = {}
+_GLL.HiddenLights = {}
 
 DRAG_SENSE = 100
 
@@ -621,6 +625,14 @@ function UpdateElements(selectedUuid)
         E.slRotYawSlider.Value  = {RotDrag[2], 0, 0, 0}
         E.slRotRollSlider.Value = {RotDrag[3], 0, 0, 0}
 
+        local GoboRot = _GLL.GoboRotDragValues[selectedUuid] or {0, 0, 0}
+        if E.goboRotPitchSlider then
+            E.goboRotPitchSlider.Value = {GoboRot[1], 0, 0, 0}
+            E.goboRotYawSlider.Value   = {GoboRot[2], 0, 0, 0}
+            E.goboRotRollSlider.Value  = {GoboRot[3], 0, 0, 0}
+            E.goboDistanceSlider.Value = {_GLL.GoboDistValues[selectedUuid] or 0.1, 0, 0, 0}
+        end
+
         ColorizeMarkers()
     end
 end
@@ -884,6 +896,11 @@ function RotateEntity(entity, axis, offset, step, objectType)
 
         elseif objectType == 'Point' then
         elseif objectType == 'Gobo' then
+           Ch.GoboRotation:SendToServer({
+              axis   = axis,
+              step   = step,
+              offset = offset,
+          })
         end
     end
 end

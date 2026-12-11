@@ -888,9 +888,11 @@ function MainTab(p)
                 _GLL.LightsUuidNameMap    = {}
                 _GLL.LightsNames          = {}
                 _GLL.LightParametersClient = {}
+                _GLL.GoboByLight          = {}
                 _GLL.selectedUuid         = nil
                 _GLL.selectedEntity       = nil
-                _GLL.markerUuid           = {}
+                _GLL.markerUuid           = nil
+                _GLL.HiddenLights         = {}
                 _GLL.markerEntity         = nil
                 nameIndex = 0
 

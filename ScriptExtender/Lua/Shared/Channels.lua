@@ -9,6 +9,8 @@ Net:CreateChannels({
 	'EntityRotation',
 	'EntityRotationOrbit',
 	'CurrentOrbit',
+	'UpdateBs',
+	'OrbitHeightOffset',
 
 	'SaveLoadLightPos',
 
