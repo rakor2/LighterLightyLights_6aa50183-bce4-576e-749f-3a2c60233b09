@@ -398,7 +398,8 @@ function BroadcastEntityTransformsAndOrbit(Transforms, Orbit, lightUuid)
 end
 
 
-
+--- wtf is this, clanker
+--- tbd: fix later
 local function CreateTransforms(translate, rotationQuat, humanRotation)
     return {
         Translate = translate,
@@ -602,23 +603,26 @@ Ch.EntityTranslate:SetHandler(function (Data)
     local entity = _GLL.selectedEntity
     local rx, ry, rz = Osi.GetRotation(uuid)
     local x, y, z = Osi.GetPosition(uuid)
+    local mode = Data.mode
 
     _GLL.SourceTranslate = sourceTranslate
 
-    if axis == 'x' or axis == 'y' or axis == 'z' then
-        local translationOffset = Data.offset / Data.step
-        if axis == 'x' then
-            x = x + translationOffset
-        elseif axis == 'y' then
-            y = y + translationOffset
+    if mode ~= 'WorldGizmo' then
+        if axis == 'x' or axis == 'y' or axis == 'z' then
+            local translationOffset = Data.offset / Data.step
+            if axis == 'x' then
+                x = x + translationOffset
+            elseif axis == 'y' then
+                y = y + translationOffset
+            else
+                z = z + translationOffset
+            end
         else
-            z = z + translationOffset
+            x, y, z = table.unpack(sourceTranslate)
+            y = y + 2
         end
-    else
-        x, y, z = table.unpack(sourceTranslate)
-        y = y + 2
+        Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
     end
-    Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
 
     local transform = entity.Transform.Transform
     local rotationQuat = transform.RotationQuat
@@ -636,13 +640,14 @@ end)
 
 Ch.EntityRotation:SetHandler(function (Data)
     if not _GLL.selectedUuid then return end
-
     local axis = Data.axis
     local uuid = Data.lightUuid
     local entity = _GLL.selectedEntity
     local sourceTranslate = Data.SourceTranslate
     local x, y, z = Osi.GetPosition(uuid)
     local translate = entity.Transform.Transform.Translate
+    local mode = Data.mode
+
     _GLL.LightParametersServer[uuid].Translate = translate
 
     _GLL.SourceTranslate = sourceTranslate
@@ -652,7 +657,10 @@ Ch.EntityRotation:SetHandler(function (Data)
 
     if Data.absolute then
         local rx, ry, rz = Data.rx, Data.ry, Data.rz
-        Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
+
+        if mode ~= 'RotateGizmo' then
+            Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
+        end
 
         rotationQuat = entity.Transform.Transform.RotationQuat
         humanRotation = {rx, ry, rz}
@@ -660,31 +668,46 @@ Ch.EntityRotation:SetHandler(function (Data)
         UpdateOrbitOffsets(uuid, centerX, centerY, centerZ, nil, rx, ry)
 
     elseif axis == 'x' or axis == 'y' or axis == 'z' then
+
         local delta = math.rad(Data.offset / Data.step)
         local currentQuat = entity.Transform.Transform.RotationQuat
         local newQuat = Ext.Math.QuatRotateAxisAngle(currentQuat, ROTATION_AXES[axis], delta)
         humanRotation = Helpers.Math.QuatToEuler(newQuat)
 
         local rx, ry, rz = table.unpack(humanRotation)
-        Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
+
+        if mode ~= 'RotateGizmo' then
+            Osi.ToTransform(uuid, x, y, z, rx, ry, rz)
+        end
 
         rotationQuat = entity.Transform.Transform.RotationQuat
         local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
         UpdateOrbitOffsets(uuid, centerX, centerY, centerZ)
     else
+
         local centerX, centerY, centerZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
         local resetPitch, resetYaw = GetBaseAngles(uuid, centerX, centerY, centerZ, HEIGHT_OFFSET)
-        Osi.ToTransform(uuid, x, y, z, resetPitch, resetYaw, 0)
+
+        if mode ~= 'RotateGizmo' then
+            Osi.ToTransform(uuid, x, y, z, resetPitch, resetYaw, 0)
+        end
+
         rotationQuat = entity.Transform.Transform.RotationQuat
         humanRotation = {resetPitch, resetYaw, 0}
         _GLL.OrbitParams[uuid] = {userYawOffset = 0, userPitchOffset = 0}
     end
 
-    SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
-    local transforms = CreateTransforms(translate, rotationQuat, humanRotation)
-    Ch.CurrentEntityTransform:Broadcast(transforms)
+    --- Jank lord EZ
+    if mode == 'RotateGizmo' then
+        humanRotation = Helpers.Math.NormalizeEuler(Helpers.Math.QuatToEuler(rotationQuat))
+    end
 
+    local transforms = CreateTransforms(translate, rotationQuat, humanRotation)
+
+    SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
+    BroadcastEntityTransformsAndOrbit(CreateTransforms(translate, rotationQuat, humanRotation))
     UpdatePositionsForSomeBS()
+
     return transforms
 end)
 
@@ -701,6 +724,7 @@ Ch.EntityRotationOrbit:SetHandler(function (Data)
     local centerX, centerY, centerZ = table.unpack(sourceTranslate)
     local curX, curY, curZ = Osi.GetPosition(uuid)
     local curRx, curRy, curRz = Osi.GetRotation(uuid)
+    local mode = Data.mode
 
     _GLL.SourceTranslate = sourceTranslate
 
@@ -727,27 +751,42 @@ Ch.EntityRotationOrbit:SetHandler(function (Data)
         or curRy ~= (params.lastActualRy or curRy)
         or curRz ~= (params.lastActualRz or curRz)
 
-    if centerMoved or positionChanged or rotationChanged or not params.baseX then
+    if mode == 'WorldGizmo2' and positionChanged then
+        local angle, radius, height = GetOrbitParameters(uuid, centerX, centerY, centerZ)
+
+        params.angle = angle
+        params.radius = radius
+        params.height = height
+
+        params.baseX = curX
+        params.baseY = curY
+        params.baseZ = curZ
+
+    elseif centerMoved or positionChanged or rotationChanged or not params.baseX then
         InitOrbitParamsFromCurrent(uuid, params, centerX, centerY, centerZ)
-        params.lastCenterX = centerX
-        params.lastCenterY = centerY
-        params.lastCenterZ = centerZ
     end
 
-    local change = Data.offset
+    params.lastCenterX = centerX
+    params.lastCenterY = centerY
+    params.lastCenterZ = centerZ
 
-    if Data.axis == 'x' then
-        params.angle = change
-    elseif Data.axis == 'y' then
-        params.height = change / 100
-    elseif Data.axis == 'z' then
-        params.radius = change / 100
-    else
-        local charX, charY, charZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
-        Osi.ToTransform(uuid, charX, charY, charZ, curRx, curRy, curRz)
-        _GLL.OrbitParams[uuid] = nil
-        return
+    if mode ~= 'WorldGizmo2' then
+        local change = Data.offset
+
+        if Data.axis == 'x' then
+            params.angle = change
+        elseif Data.axis == 'y' then
+            params.height = change / 100
+        elseif Data.axis == 'z' then
+            params.radius = change / 100
+        else
+            local charX, charY, charZ = table.unpack(_GLL.SourceTranslate or GetSourcePosition())
+            Osi.ToTransform(uuid, charX, charY, charZ, curRx, curRy, curRz)
+            _GLL.OrbitParams[uuid] = nil
+            return
+        end
     end
+
 
     RotateAroundPoint(uuid, centerX, centerY, centerZ, params)
     LookAtCenter(uuid, centerX, centerY, centerZ, HEIGHT_OFFSET, params)
@@ -766,8 +805,11 @@ Ch.EntityRotationOrbit:SetHandler(function (Data)
     local humanRotation = {actualRx, actualRy, actualRz}
     SaveLightTransform(uuid, translate, rotationQuat, humanRotation)
 
+    BroadcastEntityTransformsAndOrbit(CreateTransforms(translate, rotationQuat, humanRotation))
+
     local response = CreateTransforms(translate, rotationQuat, humanRotation)
     UpdatePositionsForSomeBS(true)
+
 
     _GLL.States.lastMode[uuid] = 'Orbit'
     Ch.CurrentEntityTransform:Broadcast(response)
