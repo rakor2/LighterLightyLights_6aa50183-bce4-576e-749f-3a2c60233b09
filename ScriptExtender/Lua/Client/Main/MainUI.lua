@@ -2152,6 +2152,28 @@ function MainTab(p)
         })
 
 
+
+    E.orbitTree:AddSeparator()
+
+    E.slOrbitHeightOffset = E.orbitTree:AddDrag('Height offset', 0, -10, 10)
+        UI:Config(E.slOrbitHeightOffset, {
+            Value        = {Settings.orbitHeightOffset or 1.3, 0, 0, 0},
+            OnChange     = function(e)
+                Settings.orbitHeightOffset = e.Value[1]
+                Ch.OrbitHeightOffset:SendToServer(e.Value[1])
+                Settings:Save()
+            end,
+            OnRightClick = function(e)
+                E.slOrbitHeightOffset.Value = {1.3, 0, 0, 0}
+                Settings.orbitHeightOffset = 1.3
+                Ch.OrbitHeightOffset:SendToServer(1.3)
+                Settings:Save()
+            end,
+            Tooltip      = [[    Height of the point lights look at. Right click resets to 1.3    ]]
+        })
+
+
+
     POGGERS = true
 
 end

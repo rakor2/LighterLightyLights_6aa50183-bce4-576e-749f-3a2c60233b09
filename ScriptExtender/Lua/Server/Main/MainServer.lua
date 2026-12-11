@@ -39,6 +39,13 @@ end)
 
 
 
+Ch.OrbitHeightOffset:SetHandler(function (value)
+    HEIGHT_OFFSET = value
+    Settings.orbitHeightOffset = value
+end)
+
+
+
 function getAvailableRootTemplate()
     for uuid, state in pairs(RootTemplates) do
         if state == true then
@@ -436,7 +443,7 @@ end
 
 --- wtf is this, clanker
 --- tbd: fix later
-local function CreateTransforms(translate, rotationQuat, humanRotation)
+function CreateTransforms(translate, rotationQuat, humanRotation)
     return {
         Translate = translate,
         RotationQuat = rotationQuat,
@@ -468,7 +475,7 @@ end
 
 local function GetBaseAngles(uuid, centerX, centerY, centerZ, heightOffset)
     local x, y, z = Osi.GetPosition(uuid)
-    local targetY = centerY + (heightOffset or 0)
+    local targetY = centerY + (heightOffset or HEIGHT_OFFSET)
     local dx, dy, dz = centerX - x, targetY - y, centerZ - z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     return math.deg(math.asin(-dy / distance)),
@@ -904,7 +911,7 @@ end
 
 function LookAtCenter(uuid, centerX, centerY, centerZ, heightOffset, params)
     local x, y, z = Osi.GetPosition(uuid)
-    local targetY = centerY + (heightOffset or 0)
+    local targetY = centerY + (heightOffset or HEIGHT_OFFSET)
     local dx, dy, dz = centerX - x, targetY - y, centerZ - z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     local basePitch = math.deg(math.asin(-dy / distance))
